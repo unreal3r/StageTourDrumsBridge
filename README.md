@@ -2,7 +2,7 @@
 
 A low-latency Windows MIDI bridge for the Stage Tour drum kit, designed for Superior Drummer 3 and other MIDI-compatible drum instruments.
 
-**Current desktop version: 0.9.3 (experimental)**
+**Current desktop version: 0.9.4 (experimental)**
 
 Play your kit without Joystick Gremlin, vJoy, MJoy or loopMIDI running in the background. The bridge reads the physical controller in PC 2 mode and sends MIDI through Windows MIDI Services. A loopMIDI fallback is still available.
 
@@ -154,6 +154,10 @@ Stop each test and use Copy log. Session labels identify the selected endpoint, 
 Select WASAPI optimised (experimental). Queue periods controls the target submitted audio depth (1–4 engine periods, capped by buffer capacity). The default is one period. Unlike the baseline engines, the renderer primes and refills only to this target. Stereo conversion requests two-channel float at the endpoint sample rate using shared-mode format conversion and the default engine period; it does not promise a minimum engine period or disable driver surround processing. RAW audio requests bypass of optional audio effects via client properties; unsupported endpoints may reject it. Neither option changes system settings. Other engines ignore these controls.
 
 Compare one change at a time: native mix at one period, stereo conversion at one period, RAW at one period, and two periods if audible glitches occur. Record the acoustic tone and copy the report. Empty padding and padding below one period are risk indicators, not verified underruns; listen for clipping, dropouts or gaps. Actual shared engine period, queue depth and submission timing remain logged. No normal MIDI playback changes.
+
+### Exclusive format negotiation (0.9.4)
+
+Exclusive mode probes stereo PCM and float at 48, 44.1 and 96 kHz, in basic and extensible representations, including 24 valid bits in a 32-bit container. It prefers the first supported stereo candidate (48 kHz 16-bit PCM first) and falls back to the native mix format if supported. The report lists each probe and the selected stream format. Buffer alignment retry remains available; format support alone does not guarantee successful initialization. If no tested format works, or stream initialization fails, copy the diagnostic log. No shared-mode or normal MIDI playback changes.
 
 ## Updating
 
