@@ -87,9 +87,9 @@ public sealed class BridgeWindow:Form {
  if(audioEngine.SelectedIndex==3&&MessageBox.Show(this,"Exclusive mode may temporarily prevent other applications from using this output. Close SD3 first. Continue?","Exclusive audio test",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)throw new Exception("Exclusive test cancelled.");
  tone=new WasapiTone(endpoint.Id,audioEngine.SelectedIndex,(int)toneVolume.Value);
  }
- AppendLog(tone.Details);
+ AppendLog("--- Audio test: "+audioDevice.SelectedItem+" | "+audioEngine.SelectedItem+" | "+(directHid.Checked?"Direct HID":fast.Checked?"Fast":"Balanced")+" | amplitude "+toneVolume.Value+"% ---");AppendLog(tone.Details);
  }
- void EndTone(){if(tone==null)return;tone.Dispose();AppendLog("Test tones submitted: "+tone.Played+"; skipped while previous tone active: "+tone.Skipped);tone=null;}
+ void EndTone(){if(tone==null)return;tone.Dispose();AppendLog(tone.Diagnostics);AppendLog("Test tones submitted: "+tone.Played+"; skipped while previous tone active: "+tone.Skipped);tone=null;}
  void AppendLog(string text){if(log.TextLength>24000)log.Clear();log.AppendText(text+Environment.NewLine);}
  void ToggleCapture(){
  if(worker!=null||hidPlayback!=null)return;
