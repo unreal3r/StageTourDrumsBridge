@@ -22,7 +22,7 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  readonly Action<string> status;
  readonly Stopwatch clock=Stopwatch.StartNew();
  readonly TimeSpan cpuStart;
- readonly int[] notes={38,36,42,49,51,48,43,41};
+ readonly MidiProfile profile;
  readonly uint[] masks={2,16,40,36,33,520,516,513};
  readonly bool[] held=new bool[8];
  readonly int[] sounding=new int[8];
@@ -31,8 +31,8 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  IntPtr device,midi,buffer; uint capacity; bool registered,wasOpen;volatile bool disposed;bool failing;
  long reports,edges,calls,sendTicks,sendMax,dispatchTicks,dispatchMax;
  public string Summary {get;private set;}="";
- public HidPlayback(string output,bool traditional,Action<string> status,Action tone=null,string identity="",Action<string> remember=null){
- this.identity=identity??"";this.remember=remember;this.tone=tone;this.traditional=traditional;this.status=status;wasOpen=traditional;
+ public HidPlayback(string output,bool traditional,Action<string> status,Action tone=null,string identity="",Action<string> remember=null,MidiProfile profile=null){
+ this.profile=(profile??MidiProfile.Default()).Snapshot();this.identity=identity??"";this.remember=remember;this.tone=tone;this.traditional=traditional;this.status=status;wasOpen=traditional;
  using(var proc=Process.GetCurrentProcess())cpuStart=proc.TotalProcessorTime;
  Bridge.HitCount=0;KitActivity.Reset();
  int port=Bridge.FindPort(output);if(tone==null&&port<0)throw new Exception("MIDI port unavailable");
@@ -46,14 +46,14 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  }catch{Dispose();throw;}
  }
  void Send(int note,int velocity){if(tone!=null)return;
- long start=Stopwatch.GetTimestamp();uint rc=midiOutShortMsg(midi,(uint)((velocity==0?0x80:0x90)|(note<<8)|(velocity<<16)));
+ long start=Stopwatch.GetTimestamp();uint rc=midiOutShortMsg(midi,profile.Message(note,velocity));
  long elapsed=Stopwatch.GetTimestamp()-start;calls++;sendTicks+=elapsed;sendMax=Math.Max(sendMax,elapsed);
  if(rc!=0)throw new Exception("MIDI error "+rc);
  }
- void Expire(){long now=Stopwatch.GetTimestamp();for(int i=0;i<8;i++)if(sounding[i]!=0&&now>=off[i]){Send(sounding[i],0);sounding[i]=0;}}
+ void Expire(){long now=Stopwatch.GetTimestamp();for(int i=0;i<8;i++)if(sounding[i]!=0&&now>=off[i]){Send(sounding[i]-1,0);sounding[i]=0;}}
  void Fail(string message){if(failing||disposed)return;failing=true;status("HID stopped: "+message);timer.Stop();Application.ExitThread();}
  string DeviceName(IntPtr h){uint n=0;if(GetRawInputDeviceInfo(h,0x20000007,null,ref n)==uint.MaxValue||n==0||n>32768)return "";var b=new System.Text.StringBuilder((int)n+1);return GetRawInputDeviceInfo(h,0x20000007,b,ref n)==uint.MaxValue?"":b.ToString();}
- void Disconnect(){foreach(int n in sounding)if(n!=0)Send(n,0);Array.Clear(sounding,0,8);Array.Clear(held,0,8);device=IntPtr.Zero;seed=false;KitActivity.Disconnect();status("Kit disconnected; waiting for reconnect.");}
+ void Disconnect(){foreach(int n in sounding)if(n!=0)Send(n-1,0);Array.Clear(sounding,0,8);Array.Clear(held,0,8);device=IntPtr.Zero;seed=false;KitActivity.Disconnect();status("Kit disconnected; waiting for reconnect.");}
  protected override void WndProc(ref Message m){
  if(!disposed&&!failing){try{if(m.Msg==0x00FF)Read(m.LParam);else if(m.Msg==0x00FE&&m.WParam.ToInt64()==2&&device!=IntPtr.Zero&&m.LParam==device)Disconnect();}catch(Exception ex){Fail(ex.Message);}}
  base.WndProc(ref m);
@@ -80,18 +80,18 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  void Decode(uint bits){
  bool open=((bits&256)!=0)!=traditional;
  KitActivity.PedalState(open);
- if(wasOpen&&!open){if(sounding[2]!=0){Send(sounding[2],0);sounding[2]=0;}Send(44,100);Send(44,0);}
+ if(wasOpen&&!open){if(sounding[2]!=0){Send(sounding[2]-1,0);sounding[2]=0;}Send(profile.Notes[9],profile.Velocity);Send(profile.Notes[9],0);}
  wasOpen=open;long now=Stopwatch.GetTimestamp();
  for(int i=0;i<8;i++){
  bool active=(bits&masks[i])==masks[i];
- if(active&&!held[i]){if(tone!=null&&i==0)tone();if(sounding[i]!=0)Send(sounding[i],0);int note=i==2&&open?46:notes[i];Send(note,100);sounding[i]=note;off[i]=now+Stopwatch.Frequency/50;Interlocked.Increment(ref Bridge.HitCount);KitActivity.Hit(i);}
+ if(active&&!held[i]){if(tone!=null&&i==0)tone();if(sounding[i]!=0)Send(sounding[i]-1,0);int note=i==2&&open?profile.Notes[8]:profile.Notes[i];Send(note,profile.Velocity);sounding[i]=note+1;off[i]=now+Stopwatch.Frequency*profile.Duration/1000;Interlocked.Increment(ref Bridge.HitCount);KitActivity.Hit(i);}
  held[i]=active;
  }
  }
  public void Dispose(){
  if(disposed)return;disposed=true;KitActivity.Disconnect();timer.Stop();timer.Dispose();
  if(registered){var regs=new[]{new Registration{page=1,usage=4,flags=1},new Registration{page=1,usage=5,flags=1},new Registration{page=1,usage=8,flags=1}};RegisterRawInputDevices(regs,(uint)regs.Length,(uint)Marshal.SizeOf<Registration>());}
- if(midi!=IntPtr.Zero){foreach(int n in sounding)if(n!=0)midiOutShortMsg(midi,(uint)(0x80|(n<<8)));midiOutClose(midi);midi=IntPtr.Zero;}
+ if(midi!=IntPtr.Zero){foreach(int n in sounding)if(n!=0)midiOutShortMsg(midi,profile.Message(n-1,0));midiOutClose(midi);midi=IntPtr.Zero;}
  if(buffer!=IntPtr.Zero){Marshal.FreeHGlobal(buffer);buffer=IntPtr.Zero;}
  if(Handle!=IntPtr.Zero)DestroyHandle();
  double cpu;using(var proc=Process.GetCurrentProcess())cpu=(proc.TotalProcessorTime-cpuStart).TotalMilliseconds/Math.Max(1,clock.Elapsed.TotalMilliseconds)*100;
