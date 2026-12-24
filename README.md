@@ -2,7 +2,7 @@
 
 A low-latency Windows MIDI bridge for the Stage Tour drum kit, designed for Superior Drummer 3 and other MIDI-compatible drum instruments.
 
-**Current desktop version: 0.11.1 (experimental)**
+**Current desktop version: 0.12.0 (experimental)**
 
 Play your kit without Joystick Gremlin, vJoy, MJoy or loopMIDI running in the background. The bridge reads the physical controller in PC 2 mode and sends MIDI through Windows MIDI Services. A loopMIDI fallback is still available.
 
@@ -78,6 +78,10 @@ The included project uses SD3's default MIDI mapping with the additional low tom
 
 See the [SD3 setup guide](presets/SD3/README.md) for additional mapping details.
 
+## MIDI profiles (0.12.0)
+
+Stop playback and select a profile from the main window. Stage Tour / SD3 is the protected original mapping. New copies the selected profile into an editable custom profile; Edit and Delete apply to custom profiles only. Configure all ten articulations (including open hi-hat and pedal close), MIDI channel 1–16, fixed velocity 1–127 and requested note duration 1–500 ms. Actual note-off timing depends on the engine timer; pedal close remains an immediate note-on/off. Both input engines use a session snapshot; edits are disabled during playback and reconnect attempts. Audio diagnostics and console playback use the original mapping. Custom profiles are stored locally in profiles.json and selected profile in settings.txt. Existing settings migrate to the original mapping. Third-party instrument-specific presets are not yet validated; create a custom profile using the instrument's MIDI chart. Duplicate note assignments are allowed, but overlapping hits on the same note may choke each other.
+
 ## MIDI mapping
 
 | Input | Note | Articulation |
@@ -93,7 +97,7 @@ See the [SD3 setup guide](presets/SD3/README.md) for additional mapping details.
 | Kick pedal | 36 | Kick |
 | Hi-hat closing transition | 44 | Pedal close |
 
-MIDI channel 1, fixed velocity 100. By default, pressing the second pedal opens the hi-hat and releasing it closes it. Enable Traditional pedal to reverse this behaviour. Velocity-sensitive triggering is not yet implemented.
+Default profile: MIDI channel 1, fixed velocity 100, requested note duration 20 ms. By default, pressing the second pedal opens the hi-hat and releasing it closes it. Enable Traditional pedal to reverse this behaviour. Velocity-sensitive triggering is not yet implemented.
 
 ## Performance
 
@@ -124,7 +128,7 @@ For raw HID investigation, stop playback, disconnect unrelated game controllers,
 
 ## Live kit view (0.11.0)
 
-The original hardware tester reported passing all eight visual-kit validation checks, including rapid rolls, simultaneous hits, pedal state, counters, reconnect and Test mode. Version 0.11.1 keeps exact per-instrument counts through six digits, scales the counter text to the instrument width, and uses compact notation from one million onward. Full internal 64-bit counts and the overall session total remain intact. Test mode now sits below the live kit, with the window fitted to its visible content and constrained to the current monitor working area. The log shrinks first on smaller displays; scrolling remains a fallback when content cannot physically fit or the window is manually reduced.
+The original hardware tester reported passing all eight visual-kit validation checks, including rapid rolls, simultaneous hits, pedal state, counters, reconnect and Test mode. The tester also confirmed the 0.11.1 refinements worked. Version 0.11.1 keeps exact per-instrument counts through six digits, scales the counter text to the instrument width, and uses compact notation from one million onward. Full internal 64-bit counts and the overall session total remain intact. Test mode now sits below the live kit, with the window fitted to its visible content and constrained to the current monitor working area. The log shrinks first on smaller displays; scrolling remains a fallback when content cannot physically fit or the window is manually reduced.
 
 The main window shows all four pads, three cymbals and two pedals. Each decoded strike flashes its matching instrument for about 200 ms and increments its session counter. The hi-hat pedal counter counts logical open/closed state transitions, not drum strikes, and is separate from the overall hit count. Both Direct HID and legacy polling publish activity via atomic counters and timestamps; the UI samples them independently. Counts reset at each engine session, including automatic MIDI restart; USB reconnect within a session retains counts. The connected indicator means the input engine has recognised a controller, not that SD3 has received audio. Test mode remains collapsed by default.
 
@@ -208,7 +212,7 @@ The executable is generated in publish. GitHub Actions builds Windows artifacts 
 - Shared-button reports may still cause ambiguous overlapping hits or missed strikes; further hardware testing is needed.
 - Native MIDI setup currently requires compatible Microsoft tools and a one-time endpoint configuration.
 - Desktop updater and dark-theme rendering need broader Windows validation.
-- Configurable mappings, additional drum software presets and improved diagnostics are planned.
+- Additional verified drum software presets and improved diagnostics are planned.
 
 ## About
 
