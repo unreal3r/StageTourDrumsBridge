@@ -2,7 +2,7 @@
 
 A low-latency Windows MIDI bridge for the Stage Tour drum kit, designed for Superior Drummer 3 and other MIDI-compatible drum instruments.
 
-**Current desktop version: 0.12.3 (experimental)**
+**Current desktop version: 0.12.4 (experimental)**
 
 Play your kit without Joystick Gremlin, vJoy, MJoy or loopMIDI running in the background. The bridge reads the physical controller in PC 2 mode and sends MIDI through Windows MIDI Services. A loopMIDI fallback is still available.
 
@@ -79,6 +79,8 @@ The included project uses SD3's default MIDI mapping with the additional low tom
 See the [SD3 setup guide](presets/SD3/README.md) for additional mapping details.
 
 ## MIDI profiles (0.12.0)
+
+Version 0.12.4 normalizes main-window button sizes after DPI scaling: 30 logical pixels for ordinary rows and 34 for Start/Stop/Update (or taller if required by adjacent input controls), text-measured widths and centered row alignment. Native HiDPI rendering and dark selector styling remain enabled.
 
 Version 0.12.3 adds dark borders and arrow areas to closed dropdown selectors, retaining native selection, keyboard navigation and owner-drawn list items. Windows popup framing and scrollbars may still use system styling; visual validation is pending.
 
