@@ -28,7 +28,7 @@ public static class Bridge {
  static bool Down(uint bits,int button){return (bits & (1u<<(button-1)))!=0;}
  static void Send(IntPtr h,int note,int velocity){uint rc=midiOutShortMsg(h,(uint)((velocity==0?0x80:0x90)|(note<<8)|(velocity<<16)));if(rc!=0)throw new Exception("MIDI error "+rc);}
  public static void Run(){
- Console.WriteLine("Stage Tour Drums Bridge v0.3 experimental");
+ Console.WriteLine("Stage Tour Drums Bridge v0.3.1 experimental");
  int port=-1;
  for(uint i=0;i<midiOutGetNumDevs();i++){MidiCaps c;if(midiOutGetDevCaps((UIntPtr)i,out c,(uint)Marshal.SizeOf(typeof(MidiCaps)))==0){Console.WriteLine("MIDI "+i+": "+c.name);if(c.name=="Stage Tour Drums")port=(int)i;}}
  Console.WriteLine("Connected joystick IDs:");
@@ -89,4 +89,5 @@ public static class Bridge {
 }
 '@
 [Bridge]::Run()
+Read-Host 'Session ended. Press Enter to close' | Out-Null
 } catch { Write-Host $_ -ForegroundColor Red; Read-Host 'Press Enter to close' }
