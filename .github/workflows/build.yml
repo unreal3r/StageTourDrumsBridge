@@ -19,18 +19,30 @@ jobs:
           dotnet-version: '8.0.x'
       - name: Run decoder regression tests
         run: dotnet run --project tests/DecoderTests.csproj -c Release
-      - run: dotnet publish StageTourDrumsBridge.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+      - name: Publish lightweight edition
+        run: dotnet publish StageTourDrumsBridge.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:BridgeEdition=Lightweight -o lightweight
+      - name: Publish compressed standalone edition
+        run: dotnet publish StageTourDrumsBridge.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:BridgeEdition=Standalone -o publish
+      - name: Stage lightweight distribution
+        shell: pwsh
+        run: |
+          Copy-Item lightweight/StageTourDrumsBridge.exe publish/StageTourDrumsBridge-Lightweight.exe
+          Compress-Archive -Path lightweight/StageTourDrumsBridge.exe -DestinationPath publish/StageTourDrumsBridge-Lightweight.zip
+          Get-ChildItem publish/*.exe | Select-Object Name,Length | Format-Table
       - name: Create update manifest
         shell: pwsh
         run: |
           $version = ([xml](Get-Content StageTourDrumsBridge.csproj -Raw)).Project.PropertyGroup.Version
           $hash = (Get-FileHash publish/StageTourDrumsBridge.exe -Algorithm SHA256).Hash
-          @{version=$version;sha256=$hash} | ConvertTo-Json | Set-Content publish/update.json
+           $lightHash = (Get-FileHash publish/StageTourDrumsBridge-Lightweight.exe -Algorithm SHA256).Hash
+          @{version=$version;sha256=$hash;lightweightSha256=$lightHash} | ConvertTo-Json | Set-Content publish/update.json
       - uses: actions/upload-artifact@v4
         with:
           name: StageTourDrumsBridge-win-x64
           path: |
             publish/StageTourDrumsBridge.exe
+            publish/StageTourDrumsBridge-Lightweight.exe
+            publish/StageTourDrumsBridge-Lightweight.zip
             publish/update.json
   release:
     if: github.ref == 'refs/heads/main'
@@ -53,10 +65,11 @@ jobs:
           version=$(jq -r .version update.json)
           tag="desktop-v$version"
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" StageTourDrumsBridge.exe --target "$BUILD_SHA" --title "Desktop $version" --notes "Experimental Windows desktop build." --prerelease
+            gh release create "$tag" StageTourDrumsBridge.exe StageTourDrumsBridge-Lightweight.exe StageTourDrumsBridge-Lightweight.zip --target "$BUILD_SHA" --title "Desktop $version" --notes "Experimental Windows desktop build." --prerelease
           else
             gh release download "$tag" --pattern StageTourDrumsBridge.exe --dir existing
-            if ! cmp -s StageTourDrumsBridge.exe existing/StageTourDrumsBridge.exe; then
+            gh release download "$tag" --pattern StageTourDrumsBridge-Lightweight.exe --dir existing
+            if ! cmp -s StageTourDrumsBridge.exe existing/StageTourDrumsBridge.exe || ! cmp -s StageTourDrumsBridge-Lightweight.exe existing/StageTourDrumsBridge-Lightweight.exe; then
               echo "Version already published with different binary; bump version before publishing."
               exit 0
             fi
