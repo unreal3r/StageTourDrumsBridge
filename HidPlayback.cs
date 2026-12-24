@@ -13,7 +13,11 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  [DllImport("winmm.dll")] static extern uint midiOutOpen(out IntPtr h,uint id,UIntPtr cb,UIntPtr instance,uint flags);
  [DllImport("winmm.dll")] static extern uint midiOutShortMsg(IntPtr h,uint msg);
  [DllImport("winmm.dll")] static extern uint midiOutClose(IntPtr h);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern uint GetRawInputDeviceInfo(IntPtr device,uint command,System.Text.StringBuilder data,ref uint size);
  readonly bool traditional;
+ readonly Action<string> remember;
+ string identity;
+ bool seed;
  readonly Action tone;
  readonly Action<string> status;
  readonly Stopwatch clock=Stopwatch.StartNew();
@@ -24,11 +28,11 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  readonly int[] sounding=new int[8];
  readonly long[] off=new long[8];
  readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer{Interval=5};
- IntPtr device,midi,buffer; uint capacity; bool registered,disposed,wasOpen;
+ IntPtr device,midi,buffer; uint capacity; bool registered,wasOpen;volatile bool disposed;bool failing;
  long reports,edges,calls,sendTicks,sendMax,dispatchTicks,dispatchMax;
  public string Summary {get;private set;}="";
- public HidPlayback(string output,bool traditional,Action<string> status,Action tone=null){
- this.tone=tone;this.traditional=traditional;this.status=status;wasOpen=traditional;
+ public HidPlayback(string output,bool traditional,Action<string> status,Action tone=null,string identity="",Action<string> remember=null){
+ this.identity=identity??"";this.remember=remember;this.tone=tone;this.traditional=traditional;this.status=status;wasOpen=traditional;
  using(var proc=Process.GetCurrentProcess())cpuStart=proc.TotalProcessorTime;
  Bridge.HitCount=0;
  int port=Bridge.FindPort(output);if(tone==null&&port<0)throw new Exception("MIDI port unavailable");
@@ -38,7 +42,7 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  var regs=new[]{new Registration{page=1,usage=4,flags=0x2100,target=Handle},new Registration{page=1,usage=5,flags=0x2100,target=Handle},new Registration{page=1,usage=8,flags=0x2100,target=Handle}};
  if(!RegisterRawInputDevices(regs,(uint)regs.Length,(uint)Marshal.SizeOf<Registration>()))throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
  registered=true;timer.Tick+=(s,e)=>{try{Expire();}catch(Exception ex){Fail(ex.Message);}};timer.Start();
- status("HID: hit red snare to identify kit; release before playing.");
+ status(this.identity.Length==0?"HID: hit red snare to identify kit; release before playing.":"Waiting for remembered kit; strike any pad to wake it.");
  }catch{Dispose();throw;}
  }
  void Send(int note,int velocity){if(tone!=null)return;
@@ -47,9 +51,11 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  if(rc!=0)throw new Exception("MIDI error "+rc);
  }
  void Expire(){long now=Stopwatch.GetTimestamp();for(int i=0;i<8;i++)if(sounding[i]!=0&&now>=off[i]){Send(sounding[i],0);sounding[i]=0;}}
- void Fail(string message){Dispose();status("HID stopped: "+message);}
+ void Fail(string message){if(failing||disposed)return;failing=true;status("HID stopped: "+message);timer.Stop();Application.ExitThread();}
+ string DeviceName(IntPtr h){uint n=0;if(GetRawInputDeviceInfo(h,0x20000007,null,ref n)==uint.MaxValue||n==0||n>32768)return "";var b=new System.Text.StringBuilder((int)n+1);return GetRawInputDeviceInfo(h,0x20000007,b,ref n)==uint.MaxValue?"":b.ToString();}
+ void Disconnect(){foreach(int n in sounding)if(n!=0)Send(n,0);Array.Clear(sounding,0,8);Array.Clear(held,0,8);device=IntPtr.Zero;seed=false;status("Kit disconnected; waiting for reconnect.");}
  protected override void WndProc(ref Message m){
- if(!disposed){try{if(m.Msg==0x00FF)Read(m.LParam);else if(m.Msg==0x00FE&&m.WParam.ToInt64()==2&&device!=IntPtr.Zero&&m.LParam==device)Fail("controller disconnected");}catch(Exception ex){Fail(ex.Message);}}
+ if(!disposed&&!failing){try{if(m.Msg==0x00FF)Read(m.LParam);else if(m.Msg==0x00FE&&m.WParam.ToInt64()==2&&device!=IntPtr.Zero&&m.LParam==device)Disconnect();}catch(Exception ex){Fail(ex.Message);}}
  base.WndProc(ref m);
  }
  void Read(IntPtr raw){
@@ -65,7 +71,8 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  byte a=Marshal.ReadByte(buffer,p),b=Marshal.ReadByte(buffer,p+1),c=Marshal.ReadByte(buffer,p+2),d=Marshal.ReadByte(buffer,p+3),e=Marshal.ReadByte(buffer,p+4);
  if(a!=0||e!=0||(b&~63)!=0||(c&~3)!=0)continue;
  uint bits=(uint)(b|(c<<8));
- if(device==IntPtr.Zero){if(b!=2||c!=2||d!=0)continue;device=h.device;held[0]=true;wasOpen=traditional;status("HID playing (experimental)");continue;}
+ if(device==IntPtr.Zero){string name=DeviceName(h.device);bool known=identity.Length>0&&String.Equals(name,identity,StringComparison.OrdinalIgnoreCase);if(!known&&(identity.Length>0||b!=2||c!=2||d!=0))continue;device=h.device;if(!known&&name.Length>0){identity=name;remember?.Invoke(name);}seed=true;status("Kit connected — HID playing");if(!known){held[0]=true;wasOpen=traditional;seed=false;continue;}}
+ if(seed){seed=false;wasOpen=((bits&256)!=0)!=traditional;/* Known device: decode first report, including a wake-up strike. */}
  reports++;Decode(bits);
  }
  long elapsed=Stopwatch.GetTimestamp()-start;dispatchTicks+=elapsed;dispatchMax=Math.Max(dispatchMax,elapsed);edges++;
