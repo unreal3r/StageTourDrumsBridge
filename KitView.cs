@@ -27,11 +27,11 @@ internal sealed class KitView : Control {
   return value.ToString("0.#",System.Globalization.CultureInfo.InvariantCulture)+units[unit];
  }
  protected override void OnPaint(PaintEventArgs e){
-  base.OnPaint(e);var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;g.Clear(Color.FromArgb(23,25,30));
+  base.OnPaint(e);var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;g.Clear(Color.FromArgb(23,25,30));
   float scale=Math.Min(Width/610f,Height/300f);if(scale<=0)return;g.TranslateTransform((Width-610*scale)/2,(Height-300*scale)/2);g.ScaleTransform(scale,scale);
   using var panel=new SolidBrush(Color.FromArgb(30,34,41));g.FillRectangle(panel,0,0,610,300);
   using var header=new SolidBrush(connected?Color.MediumSeaGreen:Color.FromArgb(150,160,174));
-  using var titleFont=new Font("Segoe UI",10,FontStyle.Bold);using var labelFont=new Font("Segoe UI",9);using var smallFont=new Font("Segoe UI",8);
+  using var titleFont=new Font("Segoe UI",13.333f,FontStyle.Bold,GraphicsUnit.Pixel);using var labelFont=new Font("Segoe UI",12,FontStyle.Regular,GraphicsUnit.Pixel);using var smallFont=new Font("Segoe UI",10.667f,FontStyle.Regular,GraphicsUnit.Pixel);
   g.DrawString(connected?"LIVE KIT  |  "+(pedal==1?"HI-HAT OPEN":pedal==0?"HI-HAT CLOSED":"HI-HAT UNKNOWN"):"LIVE KIT  |  WAITING FOR INPUT",titleFont,header,12,8);
   using var rack=new Pen(Color.FromArgb(55,63,74),3);
   g.DrawLine(rack,65,84,545,84);g.DrawLine(rack,65,84,65,180);g.DrawLine(rack,545,84,545,180);
@@ -52,9 +52,9 @@ internal sealed class KitView : Control {
    float fontSize=titleFont.Size;
    using(var measureFormat=new StringFormat(StringFormat.GenericTypographic)){
     float measured=g.MeasureString(counter,titleFont,PointF.Empty,measureFormat).Width;
-    if(measured>available)fontSize=Math.Max(5f,fontSize*available/measured);
+    if(measured>available)fontSize=Math.Max(6.5f,fontSize*available/measured);
    }
-   using(var counterFont=new Font(titleFont.FontFamily,fontSize,FontStyle.Bold))
+   using(var counterFont=new Font(titleFont.FontFamily,fontSize,FontStyle.Bold,GraphicsUnit.Pixel))
     g.DrawString(counter,counterFont,center,new RectangleF(p.X-available/2,p.Y-12,available,24),fmt);
    g.DrawString(labels[i],labelFont,center,new RectangleF(p.X-62,r.Bottom+3,124,18),fmt);
   }
