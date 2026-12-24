@@ -2,7 +2,7 @@
 
 A low-latency Windows MIDI bridge for the Stage Tour drum kit, designed for Superior Drummer 3 and other MIDI-compatible drum instruments.
 
-**Current desktop version: 0.11.0 (experimental)**
+**Current desktop version: 0.11.1 (experimental)**
 
 Play your kit without Joystick Gremlin, vJoy, MJoy or loopMIDI running in the background. The bridge reads the physical controller in PC 2 mode and sends MIDI through Windows MIDI Services. A loopMIDI fallback is still available.
 
@@ -123,6 +123,8 @@ The legacy WinMM joystick engine remains available as a fallback; direct HID is 
 For raw HID investigation, stop playback, disconnect unrelated game controllers, then select Capture HID. This event-driven Windows Raw Input diagnostic records joystick/gamepad/multi-axis HID reports and host arrival times to a local CSV. Use Mark test to label soft, medium and hard snare hits, individual pads, cymbals and pedals, then Stop HID. The log shows the saved CSV location. Reports from other matching controllers may be included; review before sharing. Capture is diagnostic only and does not send MIDI. Arrival gaps include Windows message dispatch and logging overhead and are not USB bus timestamps. Report formats and velocity fields must be validated before enabling a new playback backend.
 
 ## Live kit view (0.11.0)
+
+The original hardware tester reported passing all eight visual-kit validation checks, including rapid rolls, simultaneous hits, pedal state, counters, reconnect and Test mode. Version 0.11.1 keeps exact per-instrument counts through six digits, scales the counter text to the instrument width, and uses compact notation from one million onward. Full internal 64-bit counts and the overall session total remain intact. Test mode now sits below the live kit, with the window fitted to its visible content and constrained to the current monitor working area. The log shrinks first on smaller displays; scrolling remains a fallback when content cannot physically fit or the window is manually reduced.
 
 The main window shows all four pads, three cymbals and two pedals. Each decoded strike flashes its matching instrument for about 200 ms and increments its session counter. The hi-hat pedal counter counts logical open/closed state transitions, not drum strikes, and is separate from the overall hit count. Both Direct HID and legacy polling publish activity via atomic counters and timestamps; the UI samples them independently. Counts reset at each engine session, including automatic MIDI restart; USB reconnect within a session retains counts. The connected indicator means the input engine has recognised a controller, not that SD3 has received audio. Test mode remains collapsed by default.
 
