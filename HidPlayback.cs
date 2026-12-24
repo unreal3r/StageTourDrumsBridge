@@ -23,16 +23,18 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  readonly Stopwatch clock=Stopwatch.StartNew();
  readonly TimeSpan cpuStart;
  readonly MidiProfile profile;
- readonly uint[] masks={2,16,40,36,33,520,516,513};
- readonly bool[] held=new bool[8];
+ readonly InputDecoder decoder;
+ readonly long[] lastStrike=new long[8];
+ readonly int retriggerMs;
+ long filtered;
  readonly int[] sounding=new int[8];
  readonly long[] off=new long[8];
  readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer{Interval=5};
  IntPtr device,midi,buffer; uint capacity; bool registered,wasOpen;volatile bool disposed;bool failing;
  long reports,edges,calls,sendTicks,sendMax,dispatchTicks,dispatchMax;
  public string Summary {get;private set;}="";
- public HidPlayback(string output,bool traditional,Action<string> status,Action tone=null,string identity="",Action<string> remember=null,MidiProfile profile=null){
- this.profile=(profile??MidiProfile.Default()).Snapshot();this.identity=identity??"";this.remember=remember;this.tone=tone;this.traditional=traditional;this.status=status;wasOpen=traditional;
+ public HidPlayback(string output,bool traditional,Action<string> status,Action tone=null,string identity="",Action<string> remember=null,MidiProfile profile=null,bool conservative=false,int retriggerMs=0){
+ decoder=new InputDecoder(conservative);this.retriggerMs=Math.Clamp(retriggerMs,0,50);this.profile=(profile??MidiProfile.Default()).Snapshot();this.identity=identity??"";this.remember=remember;this.tone=tone;this.traditional=traditional;this.status=status;wasOpen=traditional;
  using(var proc=Process.GetCurrentProcess())cpuStart=proc.TotalProcessorTime;
  Bridge.HitCount=0;KitActivity.Reset();
  int port=Bridge.FindPort(output);if(tone==null&&port<0)throw new Exception("MIDI port unavailable");
@@ -53,7 +55,7 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  void Expire(){long now=Stopwatch.GetTimestamp();for(int i=0;i<8;i++)if(sounding[i]!=0&&now>=off[i]){Send(sounding[i]-1,0);sounding[i]=0;}}
  void Fail(string message){if(failing||disposed)return;failing=true;status("HID stopped: "+message);timer.Stop();Application.ExitThread();}
  string DeviceName(IntPtr h){uint n=0;if(GetRawInputDeviceInfo(h,0x20000007,null,ref n)==uint.MaxValue||n==0||n>32768)return "";var b=new System.Text.StringBuilder((int)n+1);return GetRawInputDeviceInfo(h,0x20000007,b,ref n)==uint.MaxValue?"":b.ToString();}
- void Disconnect(){foreach(int n in sounding)if(n!=0)Send(n-1,0);Array.Clear(sounding,0,8);Array.Clear(held,0,8);device=IntPtr.Zero;seed=false;KitActivity.Disconnect();status("Kit disconnected; waiting for reconnect.");}
+ void Disconnect(){foreach(int n in sounding)if(n!=0)Send(n-1,0);Array.Clear(sounding,0,8);decoder.Reset();Array.Clear(lastStrike,0,8);device=IntPtr.Zero;seed=false;KitActivity.Disconnect();status("Kit disconnected; waiting for reconnect.");}
  protected override void WndProc(ref Message m){
  if(!disposed&&!failing){try{if(m.Msg==0x00FF)Read(m.LParam);else if(m.Msg==0x00FE&&m.WParam.ToInt64()==2&&device!=IntPtr.Zero&&m.LParam==device)Disconnect();}catch(Exception ex){Fail(ex.Message);}}
  base.WndProc(ref m);
@@ -71,7 +73,7 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  byte a=Marshal.ReadByte(buffer,p),b=Marshal.ReadByte(buffer,p+1),c=Marshal.ReadByte(buffer,p+2),d=Marshal.ReadByte(buffer,p+3),e=Marshal.ReadByte(buffer,p+4);
  if(a!=0||e!=0||(b&~63)!=0||(c&~3)!=0)continue;
  uint bits=(uint)(b|(c<<8));
- if(device==IntPtr.Zero){string name=DeviceName(h.device);bool known=identity.Length>0&&String.Equals(name,identity,StringComparison.OrdinalIgnoreCase);if(!known&&(identity.Length>0||b!=2||c!=2||d!=0))continue;device=h.device;if(!known&&name.Length>0){identity=name;remember?.Invoke(name);}seed=true;KitActivity.Connect(((bits&256)!=0)!=traditional);status("Kit connected — HID playing");if(!known){held[0]=true;wasOpen=traditional;seed=false;continue;}}
+ if(device==IntPtr.Zero){string name=DeviceName(h.device);bool known=identity.Length>0&&String.Equals(name,identity,StringComparison.OrdinalIgnoreCase);if(!known&&(identity.Length>0||b!=2||c!=2||d!=0))continue;device=h.device;if(!known&&name.Length>0){identity=name;remember?.Invoke(name);}seed=true;KitActivity.Connect(((bits&256)!=0)!=traditional);status("Kit connected — HID playing");if(!known){decoder.Seed(InputDecoder.Snare);wasOpen=traditional;seed=false;continue;}}
  if(seed){seed=false;wasOpen=((bits&256)!=0)!=traditional;/* Known device: decode first report, including a wake-up strike. */}
  reports++;Decode(bits);
  }
@@ -81,11 +83,9 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  bool open=((bits&256)!=0)!=traditional;
  KitActivity.PedalState(open);
  if(wasOpen&&!open){if(sounding[2]!=0){Send(sounding[2]-1,0);sounding[2]=0;}Send(profile.Notes[9],profile.Velocity);Send(profile.Notes[9],0);}
- wasOpen=open;long now=Stopwatch.GetTimestamp();
+ wasOpen=open;long now=Stopwatch.GetTimestamp();byte rising=decoder.Step(bits);
  for(int i=0;i<8;i++){
- bool active=(bits&masks[i])==masks[i];
- if(active&&!held[i]){if(tone!=null&&i==0)tone();if(sounding[i]!=0)Send(sounding[i]-1,0);int note=i==2&&open?profile.Notes[8]:profile.Notes[i];Send(note,profile.Velocity);sounding[i]=note+1;off[i]=now+Stopwatch.Frequency*profile.Duration/1000;Interlocked.Increment(ref Bridge.HitCount);KitActivity.Hit(i);}
- held[i]=active;
+ if((rising&(1<<i))!=0){if(retriggerMs>0&&lastStrike[i]!=0&&now-lastStrike[i]<Stopwatch.Frequency*retriggerMs/1000){filtered++;continue;}lastStrike[i]=now;if(tone!=null&&i==0)tone();if(sounding[i]!=0)Send(sounding[i]-1,0);int note=i==2&&open?profile.Notes[8]:profile.Notes[i];Send(note,profile.Velocity);sounding[i]=note+1;off[i]=now+Stopwatch.Frequency*profile.Duration/1000;Interlocked.Increment(ref Bridge.HitCount);KitActivity.Hit(i);}
  }
  }
  public void Dispose(){
@@ -95,7 +95,7 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  if(buffer!=IntPtr.Zero){Marshal.FreeHGlobal(buffer);buffer=IntPtr.Zero;}
  if(Handle!=IntPtr.Zero)DestroyHandle();
  double cpu;using(var proc=Process.GetCurrentProcess())cpu=(proc.TotalProcessorTime-cpuStart).TotalMilliseconds/Math.Max(1,clock.Elapsed.TotalMilliseconds)*100;
- Summary=FormattableString.Invariant($"HID hits: {Bridge.HitCount}; reports: {reports}; dispatch avg: {dispatchTicks*1000.0/Stopwatch.Frequency/Math.Max(1,edges):F3} ms; max: {dispatchMax*1000.0/Stopwatch.Frequency:F3} ms; MIDI calls: {calls}; avg: {sendTicks*1000.0/Stopwatch.Frequency/Math.Max(1,calls):F3} ms; max: {sendMax*1000.0/Stopwatch.Frequency:F3} ms; CPU: {cpu:F1}% of one logical core");
+ Summary=FormattableString.Invariant($"HID hits: {Bridge.HitCount}; reports: {reports}; dispatch avg: {dispatchTicks*1000.0/Stopwatch.Frequency/Math.Max(1,edges):F3} ms; max: {dispatchMax*1000.0/Stopwatch.Frequency:F3} ms; MIDI calls: {calls}; avg: {sendTicks*1000.0/Stopwatch.Frequency/Math.Max(1,calls):F3} ms; max: {sendMax*1000.0/Stopwatch.Frequency:F3} ms; CPU: {cpu:F1}% of one logical core; ambiguous reports: {decoder.AmbiguousReports}; ambiguity-suppressed edges: {decoder.SuppressedEdges}; retrigger-filtered edges: {filtered}; retrigger setting: {retriggerMs} ms");
  }
  public bool IsDisposed=>disposed;
 }
