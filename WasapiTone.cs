@@ -19,7 +19,7 @@ internal sealed class WasapiTone : ITestTone {
   [PreserveSig] int GetDefaultAudioEndpoint(int flow,int role,out IDevice device);
   [PreserveSig] int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id,out IDevice device);
  }
- [ComImport,Guid("0BD7A1BE-7A1A-44DB-8397-C0A3D56DCB74"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+ [ComImport,Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
  interface ICollection {
   [PreserveSig] int GetCount(out uint count);
   [PreserveSig] int Item(uint index,out IDevice device);
@@ -71,7 +71,7 @@ internal sealed class WasapiTone : ITestTone {
  internal sealed record Device(string Id,string Name){public override string ToString()=>Name;}
  static void Check(int hr,string action){if(hr<0)throw new Exception(action+" failed (0x"+unchecked((uint)hr).ToString("X8")+").");}
  static void Release(object obj){if(obj!=null&&Marshal.IsComObject(obj))Marshal.ReleaseComObject(obj);}
- internal static Device[] Devices(){
+ internal static Device[] Devices(Action<string> warning=null){
   var list=new List<Device>{new Device(null,"Windows default output")};
   IEnum en=null;ICollection collection=null;
   try{
@@ -81,8 +81,8 @@ internal sealed class WasapiTone : ITestTone {
     var key=new Key{fmtid=new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"),pid=14};
     Check(store.GetValue(ref key,out Variant v),"Get endpoint name");string name;try{name=v.type==31?Marshal.PtrToStringUni(v.ptr):id;}finally{PropVariantClear(ref v);}
     list.Add(new Device(id,name??id));
-   }finally{Release(store);Release(device);}}
-  }finally{Release(collection);Release(en);}
+   }catch(Exception ex){warning?.Invoke("WASAPI endpoint "+i+": "+ex.Message);}finally{Release(store);Release(device);}}
+  }catch(Exception ex){warning?.Invoke("WASAPI enumeration: "+ex.Message);}finally{Release(collection);Release(en);}
   return list.ToArray();
  }
  readonly AutoResetEvent audioEvent=new AutoResetEvent(false);
