@@ -34,7 +34,7 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  public HidPlayback(string output,bool traditional,Action<string> status,Action tone=null,string identity="",Action<string> remember=null){
  this.identity=identity??"";this.remember=remember;this.tone=tone;this.traditional=traditional;this.status=status;wasOpen=traditional;
  using(var proc=Process.GetCurrentProcess())cpuStart=proc.TotalProcessorTime;
- Bridge.HitCount=0;
+ Bridge.HitCount=0;KitActivity.Reset();
  int port=Bridge.FindPort(output);if(tone==null&&port<0)throw new Exception("MIDI port unavailable");
  if(tone==null&&midiOutOpen(out midi,(uint)port,UIntPtr.Zero,UIntPtr.Zero,0)!=0)throw new Exception("MIDI open failed");
  try{
@@ -53,7 +53,7 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  void Expire(){long now=Stopwatch.GetTimestamp();for(int i=0;i<8;i++)if(sounding[i]!=0&&now>=off[i]){Send(sounding[i],0);sounding[i]=0;}}
  void Fail(string message){if(failing||disposed)return;failing=true;status("HID stopped: "+message);timer.Stop();Application.ExitThread();}
  string DeviceName(IntPtr h){uint n=0;if(GetRawInputDeviceInfo(h,0x20000007,null,ref n)==uint.MaxValue||n==0||n>32768)return "";var b=new System.Text.StringBuilder((int)n+1);return GetRawInputDeviceInfo(h,0x20000007,b,ref n)==uint.MaxValue?"":b.ToString();}
- void Disconnect(){foreach(int n in sounding)if(n!=0)Send(n,0);Array.Clear(sounding,0,8);Array.Clear(held,0,8);device=IntPtr.Zero;seed=false;status("Kit disconnected; waiting for reconnect.");}
+ void Disconnect(){foreach(int n in sounding)if(n!=0)Send(n,0);Array.Clear(sounding,0,8);Array.Clear(held,0,8);device=IntPtr.Zero;seed=false;KitActivity.Disconnect();status("Kit disconnected; waiting for reconnect.");}
  protected override void WndProc(ref Message m){
  if(!disposed&&!failing){try{if(m.Msg==0x00FF)Read(m.LParam);else if(m.Msg==0x00FE&&m.WParam.ToInt64()==2&&device!=IntPtr.Zero&&m.LParam==device)Disconnect();}catch(Exception ex){Fail(ex.Message);}}
  base.WndProc(ref m);
@@ -71,7 +71,7 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  byte a=Marshal.ReadByte(buffer,p),b=Marshal.ReadByte(buffer,p+1),c=Marshal.ReadByte(buffer,p+2),d=Marshal.ReadByte(buffer,p+3),e=Marshal.ReadByte(buffer,p+4);
  if(a!=0||e!=0||(b&~63)!=0||(c&~3)!=0)continue;
  uint bits=(uint)(b|(c<<8));
- if(device==IntPtr.Zero){string name=DeviceName(h.device);bool known=identity.Length>0&&String.Equals(name,identity,StringComparison.OrdinalIgnoreCase);if(!known&&(identity.Length>0||b!=2||c!=2||d!=0))continue;device=h.device;if(!known&&name.Length>0){identity=name;remember?.Invoke(name);}seed=true;status("Kit connected — HID playing");if(!known){held[0]=true;wasOpen=traditional;seed=false;continue;}}
+ if(device==IntPtr.Zero){string name=DeviceName(h.device);bool known=identity.Length>0&&String.Equals(name,identity,StringComparison.OrdinalIgnoreCase);if(!known&&(identity.Length>0||b!=2||c!=2||d!=0))continue;device=h.device;if(!known&&name.Length>0){identity=name;remember?.Invoke(name);}seed=true;KitActivity.Connect(((bits&256)!=0)!=traditional);status("Kit connected — HID playing");if(!known){held[0]=true;wasOpen=traditional;seed=false;continue;}}
  if(seed){seed=false;wasOpen=((bits&256)!=0)!=traditional;/* Known device: decode first report, including a wake-up strike. */}
  reports++;Decode(bits);
  }
@@ -79,16 +79,17 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  }
  void Decode(uint bits){
  bool open=((bits&256)!=0)!=traditional;
+ KitActivity.PedalState(open);
  if(wasOpen&&!open){if(sounding[2]!=0){Send(sounding[2],0);sounding[2]=0;}Send(44,100);Send(44,0);}
  wasOpen=open;long now=Stopwatch.GetTimestamp();
  for(int i=0;i<8;i++){
  bool active=(bits&masks[i])==masks[i];
- if(active&&!held[i]){if(tone!=null&&i==0)tone();if(sounding[i]!=0)Send(sounding[i],0);int note=i==2&&open?46:notes[i];Send(note,100);sounding[i]=note;off[i]=now+Stopwatch.Frequency/50;Interlocked.Increment(ref Bridge.HitCount);}
+ if(active&&!held[i]){if(tone!=null&&i==0)tone();if(sounding[i]!=0)Send(sounding[i],0);int note=i==2&&open?46:notes[i];Send(note,100);sounding[i]=note;off[i]=now+Stopwatch.Frequency/50;Interlocked.Increment(ref Bridge.HitCount);KitActivity.Hit(i);}
  held[i]=active;
  }
  }
  public void Dispose(){
- if(disposed)return;disposed=true;timer.Stop();timer.Dispose();
+ if(disposed)return;disposed=true;KitActivity.Disconnect();timer.Stop();timer.Dispose();
  if(registered){var regs=new[]{new Registration{page=1,usage=4,flags=1},new Registration{page=1,usage=5,flags=1},new Registration{page=1,usage=8,flags=1}};RegisterRawInputDevices(regs,(uint)regs.Length,(uint)Marshal.SizeOf<Registration>());}
  if(midi!=IntPtr.Zero){foreach(int n in sounding)if(n!=0)midiOutShortMsg(midi,(uint)(0x80|(n<<8)));midiOutClose(midi);midi=IntPtr.Zero;}
  if(buffer!=IntPtr.Zero){Marshal.FreeHGlobal(buffer);buffer=IntPtr.Zero;}
