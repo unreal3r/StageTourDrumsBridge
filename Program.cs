@@ -120,13 +120,14 @@ public sealed class BridgeWindow:Form {
  if(capture!=null){EndCapture();return;}
  detecting=diagnosing=false;
  if(MessageBox.Show(this,"Capture raw reports from joystick/gamepad devices? Disconnect unrelated game controllers first. The log stays local until you share it.","HID diagnostics",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
- try{capture=new HidCapture(text=>AppendLog(text));SetBusy(true);hid.Enabled=true;mark.Enabled=true;stop.Enabled=false;hid.Text="Stop HID";status.Text="Capturing raw HID reports (no MIDI playback).";AppendLog("Capture file: "+capture.FilePath);}
+ try{capture=new HidCapture(text=>AppendLog(text));SetBusy(true);hid.Enabled=true;mark.Enabled=true;stop.Enabled=false;hid.Text="Stop HID";FitContent();status.Text="Capturing raw HID reports (no MIDI playback).";AppendLog("Capture file: "+capture.FilePath);}
  catch(Exception ex){status.Text=ex.Message;}
  }
- void EndCapture(){if(capture==null)return;string path=capture.FilePath;capture.Dispose();capture=null;hid.Text="Capture HID";mark.Enabled=false;SetBusy(false);status.Text="HID capture saved.";AppendLog("Saved: "+path);}
+ void EndCapture(){if(capture==null)return;string path=capture.FilePath;capture.Dispose();capture=null;hid.Text="Capture HID";mark.Enabled=false;SetBusy(false);FitContent();status.Text="HID capture saved.";AppendLog("Saved: "+path);}
  int Dip(int value)=>(int)Math.Round(value*DeviceDpi/96.0);
  void FitContent(){
  if(!IsHandleCreated||WindowState!=FormWindowState.Normal)return;
+ SizeControlRows(panel);
  panel.AutoScrollPosition=Point.Empty;panel.PerformLayout();
  var work=Screen.FromControl(this).WorkingArea;
  int chrome=Height-ClientSize.Height;
@@ -142,7 +143,39 @@ public sealed class BridgeWindow:Form {
  if(Top<work.Top)Top=work.Top;
  panel.PerformLayout();
  }
- void Row(FlowLayoutPanel panel,string title,params Control[] controls){var row=new FlowLayoutPanel();row.AutoSize=true;row.WrapContents=false;var label=new Label();label.Text=title;label.Width=92;label.TextAlign=ContentAlignment.MiddleLeft;row.Controls.Add(label);foreach(var c in controls){if(c is Button)((Button)c).AutoSize=true;row.Controls.Add(c);}panel.Controls.Add(row);}
+ void SizeControlRows(FlowLayoutPanel parent){
+  parent.SuspendLayout();
+  try{
+   foreach(Control child in parent.Controls){
+    if(child is not FlowLayoutPanel row)continue;
+    if(row==testPanel){SizeControlRows(row);continue;}
+    row.SuspendLayout();
+    try{
+     bool actions=row.Controls.Contains(play);
+     int height=Dip(actions?34:30);
+     foreach(Control c in row.Controls){
+      if(c is ComboBox||c is NumericUpDown)height=Math.Max(height,c.Height);
+     }
+     foreach(Control c in row.Controls){
+      if(c is Button b){
+       b.AutoSize=false;b.MinimumSize=Size.Empty;b.MaximumSize=Size.Empty;b.Padding=Padding.Empty;
+       int textWidth=TextRenderer.MeasureText(b.Text,b.Font,Size.Empty,TextFormatFlags.SingleLine|TextFormatFlags.NoPadding).Width;
+       b.Size=new Size(Math.Max(Dip(actions?76:52),textWidth+Dip(actions?28:20)),height);
+      }else if(c is Label label){label.AutoSize=false;label.Size=new Size(Dip(92),height);}
+      int offset=Math.Max(0,(height-c.Height)/2);
+      c.Margin=new Padding(Dip(3),Dip(3)+offset,Dip(3),Dip(3)+Math.Max(0,height-c.Height-offset));
+     }
+    }finally{row.ResumeLayout(true);}
+   }
+  }finally{parent.ResumeLayout(true);}
+ }
+ void Row(FlowLayoutPanel panel,string title,params Control[] controls){
+  var row=new FlowLayoutPanel{AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,WrapContents=false};
+  var label=new Label{Text=title,Width=92,Height=30,TextAlign=ContentAlignment.MiddleLeft};
+  row.Controls.Add(label);
+  foreach(var c in controls){if(c is Button b){b.AutoSize=false;b.Size=new Size(76,30);b.Padding=Padding.Empty;}row.Controls.Add(c);}
+  panel.Controls.Add(row);
+ }
  string preferred="Stage Tour Native"; uint savedId=0;
  void LoadSettings(){try{if(!File.Exists(settings))return;var a=File.ReadAllLines(settings);if(a.Length>=5){UInt32.TryParse(a[0],out savedId);preferred=a[1];traditional.Checked=a[2]=="1";fast.Checked=a[3]=="1";auto.Checked=a[4]=="1";priority.Checked=a.Length>5&&a[5]=="1";directHid.Checked=a.Length<7||a[6]=="1";kitIdentity=a.Length>7?a[7]:"";savedProfile=a.Length>8?a[8]:"Stage Tour / SD3";}}catch{}}
  void SaveSettings(){try{Directory.CreateDirectory(Path.GetDirectoryName(settings));File.WriteAllLines(settings,new[]{devices.SelectedItem==null?savedId.ToString():devices.SelectedItem.ToString(),output.SelectedItem==null?preferred:output.SelectedItem.ToString(),traditional.Checked?"1":"0",fast.Checked?"1":"0",auto.Checked?"1":"0",priority.Checked?"1":"0",directHid.Checked?"1":"0",kitIdentity,SelectedProfile.Name});}catch(Exception ex){log.AppendText("Settings: "+ex.Message+Environment.NewLine);}}
