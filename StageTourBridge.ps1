@@ -3,8 +3,14 @@ try {
 Write-Host 'Stage Tour Drums Bridge'
 Write-Host '[Enter] Play / diagnostics   [U] Check for updates'
 if ((Read-Host 'Choose') -eq 'u') {
-    & (Join-Path $PSScriptRoot 'Update.ps1')
-    Read-Host 'Press Enter to close; launch Start.cmd again to play'
+    try {
+        & (Join-Path $PSScriptRoot 'Update.ps1')
+    } catch {
+        Write-Host $_ -ForegroundColor Red
+        Read-Host 'Update failed. Press Enter to return to menu' | Out-Null
+    }
+    # Start a fresh PowerShell process in the same console to load updated code.
+    & (Join-Path $PSHOME 'powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'StageTourBridge.ps1')
     return
 }
 Add-Type -TypeDefinition @'
@@ -28,7 +34,7 @@ public static class Bridge {
  static bool Down(uint bits,int button){return (bits & (1u<<(button-1)))!=0;}
  static void Send(IntPtr h,int note,int velocity){uint rc=midiOutShortMsg(h,(uint)((velocity==0?0x80:0x90)|(note<<8)|(velocity<<16)));if(rc!=0)throw new Exception("MIDI error "+rc);}
  public static void Run(){
- Console.WriteLine("Stage Tour Drums Bridge v0.3.2 experimental");
+ Console.WriteLine("Stage Tour Drums Bridge v0.3.3 experimental");
  int port=-1;
  for(uint i=0;i<midiOutGetNumDevs();i++){MidiCaps c;if(midiOutGetDevCaps((UIntPtr)i,out c,(uint)Marshal.SizeOf(typeof(MidiCaps)))==0){Console.WriteLine("MIDI "+i+": "+c.name);if(c.name=="Stage Tour Drums")port=(int)i;}}
  Console.WriteLine("Connected joystick IDs:");
