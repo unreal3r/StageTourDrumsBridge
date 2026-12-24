@@ -2,7 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Collections.Generic;
 
-internal sealed class LatencyTone : IDisposable {
+internal sealed class LatencyTone : ITestTone {
  [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] struct Caps {public ushort mid,pid;public uint version;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=32)]public string name;public uint formats;public ushort channels,reserved;public uint support;}
  [StructLayout(LayoutKind.Sequential,Pack=2)] struct Format {public ushort tag,channels;public uint rate,bytes;public ushort align,bits,extra;}
  [StructLayout(LayoutKind.Sequential)] struct Header {public IntPtr data;public uint length,recorded;public UIntPtr user;public uint flags,loops;public IntPtr next;public UIntPtr reserved;}
@@ -16,7 +16,7 @@ internal sealed class LatencyTone : IDisposable {
  [DllImport("winmm.dll")] static extern uint waveOutClose(IntPtr h);
  internal sealed record Device(uint Id,string Name){public override string ToString()=>Name;}
  internal static Device[] Devices(){var list=new List<Device>{new Device(uint.MaxValue,"Windows default output")};for(uint i=0;i<waveOutGetNumDevs();i++)if(waveOutGetDevCaps((UIntPtr)i,out Caps c,(uint)Marshal.SizeOf<Caps>())==0)list.Add(new Device(i,c.name));return list.ToArray();}
- IntPtr handle,data,header;bool prepared;readonly object gate=new object();readonly uint size=(uint)Marshal.SizeOf<Header>();public int Played{get;private set;}public int Skipped{get;private set;}
+ IntPtr handle,data,header;bool prepared;readonly object gate=new object();readonly uint size=(uint)Marshal.SizeOf<Header>();public string Details=>"WaveOut; 48000 Hz, stereo, 16 bit; 40 ms tone";public int Played{get;private set;}public int Skipped{get;private set;}
  internal LatencyTone(uint device,int volume){
  var fmt=new Format{tag=1,channels=2,rate=48000,bytes=192000,align=4,bits=16};
  try{
@@ -27,6 +27,6 @@ internal sealed class LatencyTone : IDisposable {
  }catch{Dispose();throw;}
  }
  static void Check(uint rc,string operation){if(rc!=0)throw new Exception("Test audio "+operation+" failed ("+rc+").");}
- internal void Hit(){lock(gate){if(handle==IntPtr.Zero)return;var h=Marshal.PtrToStructure<Header>(header);if((h.flags&16)!=0){Skipped++;return;}Check(waveOutWrite(handle,header,size),"write");Played++;}}
+ public void Hit(){lock(gate){if(handle==IntPtr.Zero)return;var h=Marshal.PtrToStructure<Header>(header);if((h.flags&16)!=0){Skipped++;return;}Check(waveOutWrite(handle,header,size),"write");Played++;}}
  public void Dispose(){lock(gate){if(handle!=IntPtr.Zero){waveOutReset(handle);if(prepared)waveOutUnprepareHeader(handle,header,size);waveOutClose(handle);handle=IntPtr.Zero;}if(header!=IntPtr.Zero){Marshal.FreeHGlobal(header);header=IntPtr.Zero;}if(data!=IntPtr.Zero){Marshal.FreeHGlobal(data);data=IntPtr.Zero;}}}
 }
