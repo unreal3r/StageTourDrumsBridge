@@ -255,7 +255,7 @@ public sealed class BridgeWindow:Form {
  void SetBusy(bool busy){foreach(Control c in new Control[]{devices,output,traditional,fast,auto,priority,directHid,play,detect,refresh,raw,update,hid,latencyTest,testMode,forget,profilePicker,conservative,retrigger,replay,setup})c.Enabled=!busy;UpdateProfileButtons();conservative.Enabled=retrigger.Enabled=!busy&&directHid.Checked;fast.Visible=priority.Visible=!directHid.Checked;fast.Enabled=priority.Enabled=devices.Enabled=!busy&&!directHid.Checked;audioEngine.Enabled=audioDevice.Enabled=toneVolume.Enabled=!busy&&latencyTest.Checked;SetOptimisedControls(!busy);stop.Enabled=true;}
  long nextTrayRefresh;
  void OnTick(){
- long now=Environment.TickCount64;if(now>=nextTrayRefresh){nextTrayRefresh=now+500;RefreshTray();}
+ long trayNow=Environment.TickCount64;if(trayNow>=nextTrayRefresh){nextTrayRefresh=trayNow+500;RefreshTray();}
  if(Visible&&WindowState!=FormWindowState.Minimized)kitView.RefreshActivity();
  if(hidPlayback!=null){count.Text="Hits: "+Interlocked.Read(ref Bridge.HitCount);if(hidPlayback.IsDisposed){AppendLog(hidPlayback.Summary);hidPlayback.Dispose();hidPlayback=null;EndTone();nextRetry=DateTime.UtcNow.AddSeconds(2);SetBusy(requested);}return;}
  if(requested&&!closing&&directHid.Checked&&DateTime.UtcNow>=nextRetry){StartHidPlayback();return;}
