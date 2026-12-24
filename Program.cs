@@ -28,7 +28,7 @@ public sealed class BridgeWindow:Form {
  readonly NumericUpDown queuePeriods=new NumericUpDown();
  readonly CheckBox stereoTest=new CheckBox(),rawAudio=new CheckBox();
  readonly CheckBox latencyTest=new CheckBox(),testMode=new CheckBox();
- readonly FlowLayoutPanel testPanel=new FlowLayoutPanel();
+ readonly FlowLayoutPanel testPanel=new FlowLayoutPanel(),panel=new FlowLayoutPanel();
  readonly ComboBox audioDevice=new ComboBox();
  readonly NumericUpDown toneVolume=new NumericUpDown();
  readonly CheckBox directHid=new CheckBox();
@@ -41,7 +41,7 @@ public sealed class BridgeWindow:Form {
  Thread worker; bool detecting,diagnosing; DateTime deadline; Dictionary<uint,uint> baseline=new Dictionary<uint,uint>(); string prior="";
  public BridgeWindow(){
  Text="Stage Tour Drums Bridge "+Bridge.Version; ClientSize=new Size(690,700);MinimumSize=new Size(650,520);Font=new Font("Segoe UI",10); 
- var panel=new FlowLayoutPanel();panel.Dock=DockStyle.Fill;panel.FlowDirection=FlowDirection.TopDown;panel.WrapContents=false;panel.AutoScroll=true;panel.Padding=new Padding(16);Controls.Add(panel);
+ panel.Dock=DockStyle.Fill;panel.FlowDirection=FlowDirection.TopDown;panel.WrapContents=false;panel.AutoScroll=true;panel.Padding=new Padding(16);Controls.Add(panel);
  var heading=new Label();heading.Text="Stage Tour Drums Bridge";heading.Font=new Font("Segoe UI",19,FontStyle.Bold);heading.AutoSize=true;panel.Controls.Add(heading);
  Row(panel,"Controller",devices,detect,refresh);detect.Text="Detect by snare";refresh.Text="Refresh";
  Row(panel,"MIDI output",output);devices.DropDownStyle=output.DropDownStyle=ComboBoxStyle.DropDownList;devices.Width=110;output.Width=260;
@@ -57,15 +57,15 @@ public sealed class BridgeWindow:Form {
  Row(testPanel,"Queue periods",queuePeriods,stereoTest,rawAudio);
  audioEngine.SelectedIndexChanged+=(s,e)=>{RefreshAudioDevices();SetOptimisedControls(true);};
  latencyTest.CheckedChanged+=(s,e)=>{detecting=diagnosing=false;audioEngine.Enabled=audioDevice.Enabled=toneVolume.Enabled=latencyTest.Checked;SetOptimisedControls(true);};audioEngine.Enabled=audioDevice.Enabled=toneVolume.Enabled=false;
- Row(testPanel,"Analysis",hid,mark,copy,raw,forget);forget.Text="Forget kit";forget.Click+=(s,e)=>{kitIdentity="";SaveSettings();status.Text="Remembered kit cleared.";};hid.Text="Capture HID";mark.Text="Mark test";mark.Enabled=false;copy.Text="Copy log";
- status.AutoSize=true;status.MaximumSize=new Size(580,0);status.Text="Connect and power on kit in PC 2 mode.";panel.Controls.Add(status);count.AutoSize=true;panel.Controls.Add(count);panel.Controls.Add(kitView);
+ Row(testPanel,"Analysis",hid,mark,copy);Row(testPanel,"",raw,forget);forget.Text="Forget kit";forget.Click+=(s,e)=>{kitIdentity="";SaveSettings();status.Text="Remembered kit cleared.";};hid.Text="Capture HID";mark.Text="Mark test";mark.Enabled=false;copy.Text="Copy log";
+ status.AutoSize=true;status.MaximumSize=new Size(580,0);status.Text="Connect and power on kit in PC 2 mode.";panel.Controls.Add(status);count.AutoSize=true;panel.Controls.Add(count);panel.Controls.Add(kitView);panel.Controls.SetChildIndex(testMode,panel.Controls.Count-1);
  log.Multiline=true;log.ReadOnly=true;log.ScrollBars=ScrollBars.Vertical;log.Width=610;log.Height=210;testPanel.Controls.Add(log);panel.Controls.SetChildIndex(testPanel,panel.Controls.Count-1);
  ApplyDarkTheme(this);
  play.BackColor=Color.FromArgb(22,112,89);stop.BackColor=Color.FromArgb(120,49,56);
- LoadSettings();RefreshDevices();testPanel.Visible=false;testMode.CheckedChanged+=(s,e)=>{detecting=diagnosing=false;if(!testMode.Checked){latencyTest.Checked=false;}else RefreshAudioDevices();testPanel.Visible=testMode.Checked;ClientSize=new Size(Math.Max(ClientSize.Width,690),testMode.Checked?980:700);SetBusy(false);};directHid.CheckedChanged+=(s,e)=>{detecting=diagnosing=false;SetBusy(false);};SetBusy(false);
+ LoadSettings();RefreshDevices();testPanel.Visible=false;testMode.CheckedChanged+=(s,e)=>{detecting=diagnosing=false;if(!testMode.Checked){latencyTest.Checked=false;}else RefreshAudioDevices();testPanel.Visible=testMode.Checked;SetBusy(false);FitContent();};directHid.CheckedChanged+=(s,e)=>{detecting=diagnosing=false;SetBusy(false);FitContent();};SetBusy(false);
  hid.Click+=(s,e)=>ToggleCapture();mark.Click+=(s,e)=>{if(capture!=null){string label=Microsoft.VisualBasic.Interaction.InputBox("Label the next test (e.g. soft snare)","HID test marker","");if(!String.IsNullOrWhiteSpace(label)){capture.Mark(label.Replace("\r"," ").Replace("\n"," "));AppendLog("Marker: "+label);}}};copy.Click+=(s,e)=>{if(log.TextLength>0)Clipboard.SetText(log.Text);};
  detect.Click+=(s,e)=>{if(directHid.Checked)StartPlaying();else BeginDetect();};refresh.Click+=(s,e)=>{RefreshDevices();if(testMode.Checked)RefreshAudioDevices();};play.Click+=(s,e)=>StartPlaying();stop.Click+=(s,e)=>{requested=false;detecting=diagnosing=false;if(hidPlayback!=null)EndHidPlayback();Bridge.Stop();if(worker==null){status.Text="Stopped";SetBusy(false);}};raw.Click+=(s,e)=>{if(devices.SelectedItem==null)return;detecting=false;diagnosing=true;prior="";status.Text="Raw joystick diagnostics: compare soft and hard hits.";};update.Click+=(s,e)=>UpdateApp();
- tick.Interval=15;tick.Tick+=(s,e)=>OnTick();tick.Start();FormClosing+=(s,e)=>{closing=true;requested=false;EndCapture();EndHidPlayback();Bridge.Stop();if(worker!=null)worker.Join(1000);EndTone();SaveSettings();};Shown+=(s,e)=>{if(auto.Checked){if(directHid.Checked)StartPlaying();else BeginDetect();}};
+ tick.Interval=15;tick.Tick+=(s,e)=>OnTick();tick.Start();FormClosing+=(s,e)=>{closing=true;requested=false;EndCapture();EndHidPlayback();Bridge.Stop();if(worker!=null)worker.Join(1000);EndTone();SaveSettings();};Shown+=(s,e)=>{FitContent();if(auto.Checked){if(directHid.Checked)StartPlaying();else BeginDetect();}};
  }
  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
  protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);int enabled=1;try{if(DwmSetWindowAttribute(Handle,20,ref enabled,4)!=0)DwmSetWindowAttribute(Handle,19,ref enabled,4);}catch(DllNotFoundException){}catch(EntryPointNotFoundException){}}
@@ -112,6 +112,23 @@ public sealed class BridgeWindow:Form {
  catch(Exception ex){status.Text=ex.Message;}
  }
  void EndCapture(){if(capture==null)return;string path=capture.FilePath;capture.Dispose();capture=null;hid.Text="Capture HID";mark.Enabled=false;SetBusy(false);status.Text="HID capture saved.";AppendLog("Saved: "+path);}
+ void FitContent(){
+ if(!IsHandleCreated||WindowState!=FormWindowState.Normal)return;
+ panel.AutoScrollPosition=Point.Empty;panel.PerformLayout();
+ var work=Screen.FromControl(this).WorkingArea;
+ int chrome=Height-ClientSize.Height;
+ int available=Math.Max(1,work.Height-chrome);
+ if(testMode.Checked){log.Height=210;testPanel.PerformLayout();panel.PerformLayout();}
+ int preferredHeight=panel.Padding.Vertical;
+ foreach(Control child in panel.Controls)if(child.Visible)preferredHeight+=child.Height+child.Margin.Vertical;
+ if(testMode.Checked&&preferredHeight+8>available){int reduction=Math.Min(log.Height-90,preferredHeight+8-available);if(reduction>0){log.Height-=reduction;testPanel.PerformLayout();panel.PerformLayout();preferredHeight=panel.Padding.Vertical;foreach(Control child in panel.Controls)if(child.Visible)preferredHeight+=child.Height+child.Margin.Vertical;}}
+ int desired=Math.Min(available,Math.Max(1,preferredHeight+8));
+ panel.AutoScroll=true;
+ ClientSize=new Size(Math.Max(ClientSize.Width,690),desired);
+ if(Bottom>work.Bottom)Top=Math.Max(work.Top,work.Bottom-Height);
+ if(Top<work.Top)Top=work.Top;
+ panel.PerformLayout();
+ }
  void Row(FlowLayoutPanel panel,string title,params Control[] controls){var row=new FlowLayoutPanel();row.AutoSize=true;row.WrapContents=false;var label=new Label();label.Text=title;label.Width=92;label.TextAlign=ContentAlignment.MiddleLeft;row.Controls.Add(label);foreach(var c in controls){if(c is Button)((Button)c).AutoSize=true;row.Controls.Add(c);}panel.Controls.Add(row);}
  string preferred="Stage Tour Native"; uint savedId=0;
  void LoadSettings(){try{if(!File.Exists(settings))return;var a=File.ReadAllLines(settings);if(a.Length>=5){UInt32.TryParse(a[0],out savedId);preferred=a[1];traditional.Checked=a[2]=="1";fast.Checked=a[3]=="1";auto.Checked=a[4]=="1";priority.Checked=a.Length>5&&a[5]=="1";directHid.Checked=a.Length<7||a[6]=="1";kitIdentity=a.Length>7?a[7]:"";}}catch{}}
