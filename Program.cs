@@ -20,6 +20,8 @@ public sealed class BridgeWindow:Form {
  readonly CheckBox traditional=new CheckBox(), fast=new CheckBox(), auto=new CheckBox(), priority=new CheckBox();
  readonly Button hid=new Button(),mark=new Button(),copy=new Button();
  HidCapture capture;
+ HidPlayback hidPlayback;
+ readonly CheckBox directHid=new CheckBox();
  readonly Button play=new Button(), stop=new Button(), detect=new Button(), update=new Button(), raw=new Button(), refresh=new Button();
  readonly Label status=new Label(), count=new Label();
  readonly TextBox log=new TextBox();
@@ -32,7 +34,7 @@ public sealed class BridgeWindow:Form {
  var heading=new Label();heading.Text="Stage Tour Drums Bridge";heading.Font=new Font("Segoe UI",19,FontStyle.Bold);heading.AutoSize=true;panel.Controls.Add(heading);
  Row(panel,"Controller",devices,detect,refresh);detect.Text="Detect by snare";refresh.Text="Refresh";
  Row(panel,"MIDI output",output);devices.DropDownStyle=output.DropDownStyle=ComboBoxStyle.DropDownList;devices.Width=110;output.Width=260;
- traditional.Text="Traditional pedal (press closes)";fast.Text="Fast 1 kHz polling (higher CPU)";auto.Text="Start after snare detection";foreach(var cb in new[]{traditional,fast,auto}){cb.AutoSize=true;panel.Controls.Add(cb);}fast.Checked=true;auto.Checked=true;priority.Text="Above-normal input thread priority (experimental)";priority.AutoSize=true;panel.Controls.Add(priority);
+ traditional.Text="Traditional pedal (press closes)";fast.Text="Fast 1 kHz polling (higher CPU)";auto.Text="Start after snare detection";foreach(var cb in new[]{traditional,fast,auto}){cb.AutoSize=true;panel.Controls.Add(cb);}fast.Checked=true;auto.Checked=true;priority.Text="Above-normal input thread priority (experimental)";priority.AutoSize=true;panel.Controls.Add(priority);directHid.Text="Direct HID playback (experimental)";directHid.AutoSize=true;panel.Controls.Add(directHid);
  Row(panel,"",play,stop,raw,update);play.Text="Start";stop.Text="Stop";raw.Text="Diagnostics";update.Text="Update"; 
  Row(panel,"Analysis",hid,mark,copy);hid.Text="Capture HID";mark.Text="Mark test";mark.Enabled=false;copy.Text="Copy log";
  status.AutoSize=true;status.MaximumSize=new Size(580,0);status.Text="Connect and power on kit in PC 2 mode.";panel.Controls.Add(status);count.AutoSize=true;panel.Controls.Add(count);
@@ -41,8 +43,8 @@ public sealed class BridgeWindow:Form {
  play.BackColor=Color.FromArgb(22,112,89);stop.BackColor=Color.FromArgb(120,49,56);
  LoadSettings();RefreshDevices();
  hid.Click+=(s,e)=>ToggleCapture();mark.Click+=(s,e)=>{if(capture!=null){string label=Microsoft.VisualBasic.Interaction.InputBox("Label the next test (e.g. soft snare)","HID test marker","");if(!String.IsNullOrWhiteSpace(label)){capture.Mark(label.Replace("\r"," ").Replace("\n"," "));AppendLog("Marker: "+label);}}};copy.Click+=(s,e)=>{if(log.TextLength>0)Clipboard.SetText(log.Text);};
- detect.Click+=(s,e)=>BeginDetect();refresh.Click+=(s,e)=>RefreshDevices();play.Click+=(s,e)=>StartPlaying();stop.Click+=(s,e)=>{detecting=diagnosing=false;Bridge.Stop();if(worker==null)status.Text="Stopped";};raw.Click+=(s,e)=>{if(devices.SelectedItem==null)return;detecting=false;diagnosing=true;prior="";status.Text="Raw joystick diagnostics: compare soft and hard hits.";};update.Click+=(s,e)=>UpdateApp();
- tick.Interval=15;tick.Tick+=(s,e)=>OnTick();tick.Start();FormClosing+=(s,e)=>{EndCapture();Bridge.Stop();SaveSettings();};Shown+=(s,e)=>{if(auto.Checked)BeginDetect();};
+ detect.Click+=(s,e)=>BeginDetect();refresh.Click+=(s,e)=>RefreshDevices();play.Click+=(s,e)=>StartPlaying();stop.Click+=(s,e)=>{detecting=diagnosing=false;if(hidPlayback!=null)EndHidPlayback();Bridge.Stop();if(worker==null)status.Text="Stopped";};raw.Click+=(s,e)=>{if(devices.SelectedItem==null)return;detecting=false;diagnosing=true;prior="";status.Text="Raw joystick diagnostics: compare soft and hard hits.";};update.Click+=(s,e)=>UpdateApp();
+ tick.Interval=15;tick.Tick+=(s,e)=>OnTick();tick.Start();FormClosing+=(s,e)=>{EndCapture();EndHidPlayback();Bridge.Stop();SaveSettings();};Shown+=(s,e)=>{if(auto.Checked&&!directHid.Checked)BeginDetect();};
  }
  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
  protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);int enabled=1;try{if(DwmSetWindowAttribute(Handle,20,ref enabled,4)!=0)DwmSetWindowAttribute(Handle,19,ref enabled,4);}catch(DllNotFoundException){}catch(EntryPointNotFoundException){}}
@@ -55,9 +57,16 @@ public sealed class BridgeWindow:Form {
  if(c is ComboBox combo){combo.BackColor=Surface;combo.FlatStyle=FlatStyle.Flat;combo.DrawMode=DrawMode.OwnerDrawFixed;combo.DrawItem+=(sender,e)=>{if(e.Index<0)return;bool selected=(e.State&DrawItemState.Selected)!=0;using(var bg=new SolidBrush(selected?Color.FromArgb(49,70,88):Surface))e.Graphics.FillRectangle(bg,e.Bounds);TextRenderer.DrawText(e.Graphics,combo.GetItemText(combo.Items[e.Index]),combo.Font,e.Bounds,combo.Enabled?Ink:Muted,TextFormatFlags.VerticalCenter|TextFormatFlags.Left|TextFormatFlags.EndEllipsis);e.DrawFocusRectangle();};}
  foreach(Control child in c.Controls)ApplyDarkTheme(child);
  }
+ void StartHidPlayback(){
+ if(output.SelectedItem==null){status.Text="Select a MIDI output first.";return;}
+ detecting=diagnosing=false;SaveSettings();
+ try{hidPlayback=new HidPlayback((string)output.SelectedItem,traditional.Checked,text=>status.Text=text);SetBusy(true);}
+ catch(Exception ex){status.Text="HID start failed: "+ex.Message;}
+ }
+ void EndHidPlayback(){if(hidPlayback==null)return;hidPlayback.Dispose();AppendLog(hidPlayback.Summary);hidPlayback=null;SetBusy(false);}
  void AppendLog(string text){if(log.TextLength>24000)log.Clear();log.AppendText(text+Environment.NewLine);}
  void ToggleCapture(){
- if(worker!=null)return;
+ if(worker!=null||hidPlayback!=null)return;
  if(capture!=null){EndCapture();return;}
  detecting=diagnosing=false;
  if(MessageBox.Show(this,"Capture raw reports from joystick/gamepad devices? Disconnect unrelated game controllers first. The log stays local until you share it.","HID diagnostics",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
@@ -72,15 +81,16 @@ public sealed class BridgeWindow:Form {
  void RefreshDevices(){if(worker!=null||capture!=null)return;detecting=diagnosing=false;object current=devices.SelectedItem;string port=output.SelectedItem as string??preferred;devices.Items.Clear();foreach(uint id in Bridge.Devices())devices.Items.Add(id);if(current!=null&&devices.Items.Contains(current))devices.SelectedItem=current;else if(devices.Items.Contains(savedId))devices.SelectedItem=savedId;else if(devices.Items.Count>0)devices.SelectedIndex=0;
  output.Items.Clear();foreach(string name in new[]{"Stage Tour Native","Stage Tour Drums"})if(Bridge.FindPort(name)>=0)output.Items.Add(name);if(output.Items.Contains(port))output.SelectedItem=port;else if(output.Items.Count>0)output.SelectedIndex=0;}
  void BeginDetect(){if(worker!=null||capture!=null)return;RefreshDevices();baseline.Clear();foreach(uint id in Bridge.Devices())baseline[id]=Bridge.ReadButtons(id);detecting=true;deadline=DateTime.UtcNow.AddSeconds(15);status.Text="Hit the red snare to identify your kit (15 seconds).";}
- void StartPlaying(){if(worker!=null||capture!=null)return;if(devices.SelectedItem==null||output.SelectedItem==null){status.Text="No controller or MIDI port. Refresh after connecting.";return;}detecting=diagnosing=false;SaveSettings();Bridge.BoostPriority=priority.Checked;worker=Bridge.Start((uint)devices.SelectedItem,(string)output.SelectedItem,traditional.Checked,fast.Checked);status.Text="Playing";SetBusy(true);}
- void SetBusy(bool busy){foreach(Control c in new Control[]{devices,output,traditional,fast,auto,priority,play,detect,refresh,raw,update,hid})c.Enabled=!busy;stop.Enabled=true;}
+ void StartPlaying(){if(worker!=null||capture!=null||hidPlayback!=null)return;if(directHid.Checked){StartHidPlayback();return;}if(devices.SelectedItem==null||output.SelectedItem==null){status.Text="No controller or MIDI port. Refresh after connecting.";return;}detecting=diagnosing=false;SaveSettings();Bridge.BoostPriority=priority.Checked;worker=Bridge.Start((uint)devices.SelectedItem,(string)output.SelectedItem,traditional.Checked,fast.Checked);status.Text="Playing";SetBusy(true);}
+ void SetBusy(bool busy){foreach(Control c in new Control[]{devices,output,traditional,fast,auto,priority,directHid,play,detect,refresh,raw,update,hid})c.Enabled=!busy;stop.Enabled=true;}
  void OnTick(){
+ if(hidPlayback!=null){count.Text="Hits: "+Interlocked.Read(ref Bridge.HitCount);if(hidPlayback.IsDisposed){AppendLog(hidPlayback.Summary);hidPlayback=null;SetBusy(false);}return;}
  if(worker!=null){count.Text="Hits: "+Interlocked.Read(ref Bridge.HitCount);if(!worker.IsAlive){worker=null;SetBusy(false);status.Text=String.IsNullOrEmpty(Bridge.Error)?"Stopped":Bridge.Error;log.AppendText(Bridge.Summary+Environment.NewLine);}return;}
  if(detecting){foreach(uint id in Bridge.Devices()){uint now=Bridge.ReadButtons(id);uint before;baseline.TryGetValue(id,out before);baseline[id]=now;if((now&2)!=0&&(before&2)==0){detecting=false;if(!devices.Items.Contains(id))devices.Items.Add(id);devices.SelectedItem=id;status.Text="Snare detected on joystick "+id;SaveSettings();if(auto.Checked)StartPlaying();return;}}if(DateTime.UtcNow>=deadline){detecting=false;status.Text="No snare detected. Check power, USB and PC 2 mode, then retry.";}}
  if(diagnosing&&devices.SelectedItem!=null){string state=Bridge.RawState((uint)devices.SelectedItem);if(state!=prior){prior=state;if(log.TextLength>18000)log.Clear();log.AppendText(state+Environment.NewLine);}}
  }
  async void UpdateApp(){
- if(worker!=null||capture!=null)return;
+ if(worker!=null||capture!=null||hidPlayback!=null)return;
  detecting=diagnosing=false;SaveSettings();SetBusy(true);stop.Enabled=false;
  bool restarting=false;
  try{restarting=await DesktopUpdater.Check(this,text=>status.Text=text);if(restarting)Close();}
