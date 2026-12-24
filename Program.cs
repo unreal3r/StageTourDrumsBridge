@@ -17,7 +17,7 @@ public static class Program {
  }
 }
 public sealed class BridgeWindow:Form {
- readonly ComboBox devices=new ComboBox(), output=new ComboBox(),profilePicker=new ComboBox();
+ readonly ComboBox devices=new DarkComboBox(), output=new DarkComboBox(),profilePicker=new DarkComboBox();
  readonly Button editProfile=new DarkButton(),newProfile=new DarkButton(),deleteProfile=new DarkButton();
  List<MidiProfile> profiles=new List<MidiProfile>{MidiProfile.Default()};string savedProfile="Stage Tour / SD3";bool profileLoadFailed;
  readonly CheckBox traditional=new DarkCheckBox(), fast=new DarkCheckBox(), auto=new DarkCheckBox(), priority=new DarkCheckBox();
@@ -26,12 +26,12 @@ public sealed class BridgeWindow:Form {
  HidSession hidPlayback;
  string kitIdentity="";bool requested,closing;DateTime nextRetry;string sessionOutput="";
  ITestTone tone;
- readonly ComboBox audioEngine=new ComboBox();
+ readonly ComboBox audioEngine=new DarkComboBox();
  readonly NumericUpDown queuePeriods=new NumericUpDown();
  readonly CheckBox stereoTest=new DarkCheckBox(),rawAudio=new DarkCheckBox();
  readonly CheckBox latencyTest=new DarkCheckBox(),testMode=new DarkCheckBox();
  readonly FlowLayoutPanel testPanel=new FlowLayoutPanel(),panel=new FlowLayoutPanel();
- readonly ComboBox audioDevice=new ComboBox();
+ readonly ComboBox audioDevice=new DarkComboBox();
  readonly NumericUpDown toneVolume=new NumericUpDown();
  readonly CheckBox directHid=new DarkCheckBox();
  readonly Button forget=new DarkButton(),play=new DarkButton(), stop=new DarkButton(), detect=new DarkButton(), update=new DarkButton(), raw=new DarkButton(), refresh=new DarkButton();
