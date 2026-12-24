@@ -2,7 +2,7 @@
 
 A low-latency Windows MIDI bridge for the Stage Tour drum kit, designed for Superior Drummer 3 and other MIDI-compatible drum instruments.
 
-**Current desktop version: 0.6.0 (experimental)**
+**Current desktop version: 0.7.0 (experimental)**
 
 Play your kit without Joystick Gremlin, vJoy, MJoy or loopMIDI running in the background. The bridge reads the physical controller in PC 2 mode and sends MIDI through Windows MIDI Services. A loopMIDI fallback is still available.
 
@@ -113,6 +113,10 @@ Fast-mode native MIDI session: 132 registered hits. These are software polling m
 The production MIDI backend remains the hardware-tested WinMM joystick engine at 1 kHz by default. Stop playback to see polling p50/p99, joystick read duration, MIDI API call duration and approximate process CPU usage (100% equals one logical core). These are host-side measurements, not pad-to-speaker latency. Optional above-normal input thread priority can be compared against the normal setting; it is off by default.
 
 For raw HID investigation, stop playback, disconnect unrelated game controllers, then select Capture HID. This event-driven Windows Raw Input diagnostic records joystick/gamepad/multi-axis HID reports and host arrival times to a local CSV. Use Mark test to label soft, medium and hard snare hits, individual pads, cymbals and pedals, then Stop HID. The log shows the saved CSV location. Reports from other matching controllers may be included; review before sharing. Capture is diagnostic only and does not send MIDI. Arrival gaps include Windows message dispatch and logging overhead and are not USB bus timestamps. Report formats and velocity fields must be validated before enabling a new playback backend.
+
+## Experimental direct HID playback (0.7.0)
+
+Stop playback, enable Direct HID playback, select the MIDI output and press Start. Hit the red snare once to identify the controller, then release it and play normally. The identification hit is intentionally not sent as MIDI. Disconnect unrelated game controllers first. The decoder uses the observed five-byte PC 2 reports and suppresses duplicate held states. Stop to see MIDI call duration, host dispatch timing and CPU usage. Fast polling and input-thread priority controls apply only to the legacy engine. Disable Direct HID playback to return to the proven polling engine. HID is opt-in each launch; no velocity sensitivity is claimed. Note-off scheduling uses a Windows Forms timer, and input is dispatched on the UI message thread; actual timing and hardware compatibility need testing.
 
 ## Updating
 
