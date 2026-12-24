@@ -5,6 +5,7 @@ using System.Windows.Forms;
 using System.Threading;
 using System.Diagnostics;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 
 public static class Program {
  [STAThread] public static void Main(string[] args) {
@@ -31,9 +32,22 @@ public sealed class BridgeWindow:Form {
  Row(panel,"",play,stop,raw,update);play.Text="Start";stop.Text="Stop";raw.Text="Diagnostics";update.Text="Update"; 
  status.AutoSize=true;status.MaximumSize=new Size(580,0);status.Text="Connect and power on kit in PC 2 mode.";panel.Controls.Add(status);count.AutoSize=true;panel.Controls.Add(count);
  log.Multiline=true;log.ReadOnly=true;log.ScrollBars=ScrollBars.Vertical;log.Width=575;log.Height=160;panel.Controls.Add(log);
+ ApplyDarkTheme(this);
+ play.BackColor=Color.FromArgb(22,112,89);stop.BackColor=Color.FromArgb(120,49,56);
  LoadSettings();RefreshDevices();
  detect.Click+=(s,e)=>BeginDetect();refresh.Click+=(s,e)=>RefreshDevices();play.Click+=(s,e)=>StartPlaying();stop.Click+=(s,e)=>{detecting=diagnosing=false;Bridge.Stop();if(worker==null)status.Text="Stopped";};raw.Click+=(s,e)=>{if(devices.SelectedItem==null)return;detecting=false;diagnosing=true;prior="";status.Text="Raw joystick diagnostics: compare soft and hard hits.";};update.Click+=(s,e)=>UpdateApp();
  tick.Interval=15;tick.Tick+=(s,e)=>OnTick();tick.Start();FormClosing+=(s,e)=>{Bridge.Stop();SaveSettings();};Shown+=(s,e)=>{if(auto.Checked)BeginDetect();};
+ }
+ [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
+ protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);int enabled=1;try{if(DwmSetWindowAttribute(Handle,20,ref enabled,4)!=0)DwmSetWindowAttribute(Handle,19,ref enabled,4);}catch(DllNotFoundException){}catch(EntryPointNotFoundException){}}
+ static readonly Color Canvas=Color.FromArgb(23,25,30), Surface=Color.FromArgb(35,39,47), Ink=Color.FromArgb(231,235,242), Muted=Color.FromArgb(126,135,150), Border=Color.FromArgb(65,73,87);
+ void ApplyDarkTheme(Control c){
+ c.BackColor=Canvas;c.ForeColor=Ink;
+ if(c is Button b){b.FlatStyle=FlatStyle.Flat;b.UseVisualStyleBackColor=false;b.BackColor=Surface;b.FlatAppearance.BorderColor=Border;b.FlatAppearance.MouseOverBackColor=Color.FromArgb(52,60,73);b.FlatAppearance.MouseDownBackColor=Color.FromArgb(66,77,92);}
+ if(c is TextBox t){t.BackColor=Surface;t.BorderStyle=BorderStyle.FixedSingle;t.Font=new Font("Consolas",10);}
+ if(c is CheckBox cb){cb.FlatStyle=FlatStyle.Flat;}
+ if(c is ComboBox combo){combo.BackColor=Surface;combo.FlatStyle=FlatStyle.Flat;combo.DrawMode=DrawMode.OwnerDrawFixed;combo.DrawItem+=(sender,e)=>{if(e.Index<0)return;bool selected=(e.State&DrawItemState.Selected)!=0;using(var bg=new SolidBrush(selected?Color.FromArgb(49,70,88):Surface))e.Graphics.FillRectangle(bg,e.Bounds);TextRenderer.DrawText(e.Graphics,combo.GetItemText(combo.Items[e.Index]),combo.Font,e.Bounds,combo.Enabled?Ink:Muted,TextFormatFlags.VerticalCenter|TextFormatFlags.Left|TextFormatFlags.EndEllipsis);e.DrawFocusRectangle();};}
+ foreach(Control child in c.Controls)ApplyDarkTheme(child);
  }
  void Row(FlowLayoutPanel panel,string title,params Control[] controls){var row=new FlowLayoutPanel();row.AutoSize=true;row.WrapContents=false;var label=new Label();label.Text=title;label.Width=92;label.TextAlign=ContentAlignment.MiddleLeft;row.Controls.Add(label);foreach(var c in controls){if(c is Button)((Button)c).AutoSize=true;row.Controls.Add(c);}panel.Controls.Add(row);}
  string preferred="Stage Tour Native"; uint savedId=0;
