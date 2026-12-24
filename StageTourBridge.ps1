@@ -1,8 +1,28 @@
 $ErrorActionPreference = 'Stop'
 try {
 Write-Host 'Stage Tour Drums Bridge'
-Write-Host '[Enter] Play / diagnostics   [U] Check for updates'
-if ((Read-Host 'Choose') -eq 'u') {
+Write-Host '[Enter] Play / diagnostics   [U] Check for updates   [M] Set up Windows MIDI'
+$choice = Read-Host 'Choose'
+if ($choice -eq 'm') {
+    try {
+        $midi = Get-Command midi.exe -CommandType Application -ErrorAction SilentlyContinue
+        if (-not $midi) {
+            Write-Host 'Windows MIDI Console not found. See https://aka.ms/midireleases for the optional Microsoft tools.'
+        } else {
+            & $midi.Source basic-loopback list
+            Write-Host 'If Stage Tour Native is already listed, do not create it again.'
+            if ((Read-Host 'Create persistent Windows MIDI port Stage Tour Native? [y/N]') -eq 'y') {
+                & $midi.Source basic-loopback create --name 'Stage Tour Native' --save-to-config
+                if ($LASTEXITCODE -ne 0) { throw 'Windows MIDI port creation failed. Keep using loopMIDI. This command requires a compatible MIDI Services version.' }
+                Write-Host 'Rescan MIDI devices in SD3 (restart SD3 if necessary). Enable Stage Tour Native only.'
+            }
+        }
+    } catch { Write-Host $_ -ForegroundColor Red }
+    Read-Host 'Press Enter to return to menu' | Out-Null
+    & (Join-Path $PSHOME 'powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'StageTourBridge.ps1')
+    return
+}
+if ($choice -eq 'u') {
     try {
         & (Join-Path $PSScriptRoot 'Update.ps1')
     } catch {
@@ -34,9 +54,13 @@ public static class Bridge {
  static bool Down(uint bits,int button){return (bits & (1u<<(button-1)))!=0;}
  static void Send(IntPtr h,int note,int velocity){uint rc=midiOutShortMsg(h,(uint)((velocity==0?0x80:0x90)|(note<<8)|(velocity<<16)));if(rc!=0)throw new Exception("MIDI error "+rc);}
  public static void Run(){
- Console.WriteLine("Stage Tour Drums Bridge v0.3.4 experimental");
- int port=-1;
- for(uint i=0;i<midiOutGetNumDevs();i++){MidiCaps c;if(midiOutGetDevCaps((UIntPtr)i,out c,(uint)Marshal.SizeOf(typeof(MidiCaps)))==0){Console.WriteLine("MIDI "+i+": "+c.name);if(c.name=="Stage Tour Drums")port=(int)i;}}
+ Console.WriteLine("Stage Tour Drums Bridge v0.4.0 experimental");
+ int port=-1,nativePort=-1;
+ for(uint i=0;i<midiOutGetNumDevs();i++){MidiCaps c;if(midiOutGetDevCaps((UIntPtr)i,out c,(uint)Marshal.SizeOf(typeof(MidiCaps)))==0){Console.WriteLine("MIDI "+i+": "+c.name);if(c.name=="Stage Tour Drums")port=(int)i;if(c.name=="Stage Tour Native")nativePort=(int)i;}}
+ if(nativePort>=0) {
+ Console.WriteLine("MIDI output: Enter = Stage Tour Native (Windows MIDI), L = loopMIDI fallback.");
+ if(!String.Equals(Console.ReadLine(),"L",StringComparison.OrdinalIgnoreCase))port=nativePort;
+ }
  Console.WriteLine("Connected joystick IDs:");
  for(uint i=0;i<joyGetNumDevs();i++){Joy j;if(Read(i,out j))Console.WriteLine(i+": buttons="+j.buttons.ToString("X"));}
  Console.WriteLine("Select physical kit ID (not vJoy):");
@@ -44,7 +68,7 @@ public static class Bridge {
  Console.WriteLine("Mode: Enter for MIDI, D for raw diagnostics");
  bool diagnostic=String.Equals(Console.ReadLine(),"D",StringComparison.OrdinalIgnoreCase);
  IntPtr h=IntPtr.Zero;
- if(!diagnostic){if(port<0)throw new Exception("Create Stage Tour Drums in loopMIDI first");if(midiOutOpen(out h,(uint)port,UIntPtr.Zero,UIntPtr.Zero,0)!=0)throw new Exception("MIDI open failed");}
+ if(!diagnostic){if(port<0)throw new Exception("No supported MIDI output. Create Stage Tour Native via menu M, or Stage Tour Drums in loopMIDI.");if(midiOutOpen(out h,(uint)port,UIntPtr.Zero,UIntPtr.Zero,0)!=0)throw new Exception("MIDI open failed");}
  Console.WriteLine("Hi-hat: pedal pressed opens by default. Type T for traditional polarity, or Enter for opener.");
  bool traditional=String.Equals(Console.ReadLine(),"T",StringComparison.OrdinalIgnoreCase);
  Console.WriteLine("Polling: Enter = fast (1 ms target, higher CPU), B = balanced (sleep).");
