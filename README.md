@@ -1,36 +1,144 @@
-# Stage Tour Drums Bridge
+# StageTourDrumsBridge
 
-Unofficial experimental low-latency Windows MIDI bridge for Stage Tour drums in PC 2 mode.
+A low-latency Windows MIDI bridge for the Stage Tour drum kit, designed for Superior Drummer 3 and other MIDI-compatible drum instruments.
 
-## Run v0.2
+**Current desktop version: 0.5.2 (experimental)**
 
-Download the repository ZIP and extract it. Start loopMIDI with a port named `Stage Tour Drums`. Close MJoy and deactivate Gremlin. Run `Start.cmd`, press Enter at the startup menu, select the physical joystick ID (not vJoy), then press Enter for MIDI mode or type D for raw diagnostics. Enable the port in Superior Drummer 3. Escape stops the bridge. No audio settings are changed.
+Play your kit without Joystick Gremlin, vJoy, MJoy or loopMIDI running in the background. The bridge reads the physical controller in PC 2 mode and sends MIDI through Windows MIDI Services. A loopMIDI fallback is still available.
 
-## Known mappings
+## Features
 
-| Physical buttons (one-based) | MIDI note |
-|---|---:|
-| 2 | 38 |
-| 5 | 36 |
-| 4 + 6 | 42 |
-| 3 + 6 | 49 |
-| 1 + 6 | 51 |
-| 4 + 10 | 48 |
-| 3 + 10 | 43 |
-| 1 + 10 | 41 |
+- Native Windows desktop application with dark mode.
+- Four drum pads, three cymbals, kick pedal and hi-hat opener.
+- Default 1,000 Hz software polling, with optional lower-CPU balanced mode.
+- Snare-based controller detection and optional automatic start.
+- Saved controller, MIDI output, pedal and polling preferences.
+- Open/closed hi-hat articulation and natural closing behaviour (verified in SD3).
+- Live hit count, session timing statistics and raw joystick diagnostics.
+- In-app executable updates with SHA-256 integrity verification, previous-version backup and automatic restart (introduced in 0.5.2).
+- Self-contained Windows x64 builds via GitHub Actions.
 
-Fixed velocity 100, MIDI channel 1. The experimental decoder uses rising edges of button combinations, not the previously tuned Gremlin guards. Overlapping inputs may produce ghost notes or misses. Second pedal and velocity are not decoded. Raw diagnostics display button masks and axes to help characterize hardware. This version has not been compiled or hardware-tested on Windows. The earlier snare-only prototype was tested by the owner.
+## Download
 
-## Roadmap
+- [Desktop releases](https://github.com/unreal3r/StageTourDrumsBridge/releases) — download the versioned **StageTourDrumsBridge.exe**, not the source archive or update-channel manifest.
+- [Windows build artifacts](https://github.com/unreal3r/StageTourDrumsBridge/actions) — alternative for testing development builds.
+- [Ready-to-play Superior Drummer 3 project](presets/SD3/Stage%20Tour%20Drum%20Kit.sd3p)
 
-- Validate isolated and simultaneous strikes, capture raw transitions and implement robust combination decoding.
-- Decode second pedal and velocity if exposed.
-- Add persistent device selection, configurable mappings and UI.
-- Investigate integrated virtual MIDI via Windows MIDI Services. loopMIDI is still required today.
-- Automated Windows builds and packaged executable.
+The executable is unsigned and experimental. Only download it from this repository. No separate .NET runtime is required for the self-contained x64 build.
 
-Keep your original working setup as a fallback. No personal configuration files are included.
+## Requirements
 
-## In-app updates
+- Windows 11 x64 with a compatible Windows MIDI Services installation, or a working loopMIDI port as a fallback.
+- Stage Tour drum controller connected to the PC, powered on and in **PC 2 mode**.
+- A MIDI-compatible drum instrument such as Superior Drummer 3.
+- Cymbal expansion and second pedal are optional for the corresponding articulations.
 
-At startup press U to check the latest main-branch commit. Confirm with y to download and install it, then restart Start.cmd. No Git installation is required. Updates are pinned to one commit, checked against GitHub blob hashes and staged before installation. Existing files are backed up in a timestamped .backup folder; failed installations attempt rollback. The first update from a ZIP may reinstall the same snapshot because ZIP downloads do not contain the local commit marker. This is an unsigned development channel, not a signed release updater; only install if you trust the repository. No update runs during drum playback. Windows testing is pending.
+## Quick start
+
+### 1. Configure MIDI (one-time setup)
+
+For the native connection, install the compatible official [Windows MIDI Services tools and transports](https://github.com/microsoft/MIDI/releases) if needed. The exact components available depend on your Windows build.
+
+In Command Prompt:
+
+```cmd
+midi basic-loopback list
+```
+
+If a port named Stage Tour Native does not already exist, create it:
+
+```cmd
+midi basic-loopback create --name "Stage Tour Native" --save-to-config
+```
+
+Check the list again. Do not create duplicate endpoints. The native connection has been hardware-tested on Windows 11 26H2 with the Microsoft tools installed. Other builds are not yet validated.
+
+Alternatively, create a port named Stage Tour Drums in loopMIDI and keep loopMIDI running. This is only needed if the native option is unavailable.
+
+### 2. Start the bridge
+
+1. Close any old bridge instance, MJoy or Joystick Gremlin.
+2. Connect and power on the kit in PC 2 mode.
+3. Launch StageTourDrumsBridge.exe from a writable folder.
+4. Hit the red snare when prompted to identify the controller. With automatic start enabled, playback begins after detection.
+5. Select Stage Tour Native as MIDI output, or Stage Tour Drums for the fallback.
+6. Keep fast polling enabled unless you prefer lower CPU use.
+
+Use Stop to finish a session and view polling statistics. If the kit is not detected, check power and PC 2 mode, then use Refresh or Detect by snare.
+
+### 3. Configure Superior Drummer 3
+
+1. Download the [Stage Tour Drum Kit.sd3p](presets/SD3/Stage%20Tour%20Drum%20Kit.sd3p) project.
+2. In SD3 standalone, open the project via File > Open Project.
+3. Go to Settings > Audio/MIDI Setup > MIDI Device. Rescan if necessary and enable Stage Tour Native (or Stage Tour Drums for the fallback).
+4. Leave MIDI channel set to Any or 1. Leave existing audio settings unchanged.
+5. Play the drums!
+
+The included project uses SD3's default MIDI mapping with the additional low tom configured. A custom MIDI mapping preset is not required for this setup. Users need their own licensed Superior Drummer 3 and core sound library; no sample libraries are distributed here.
+
+See the [SD3 setup guide](presets/SD3/README.md) for additional mapping details.
+
+## MIDI mapping
+
+| Input | Note | Articulation |
+|---|---:|---|
+| Red pad | 38 | Snare |
+| Yellow pad | 48 | Rack tom |
+| Blue pad | 43 | Floor tom |
+| Green pad | 41 | Second floor tom / low tom |
+| Yellow cymbal | 42 | Closed hi-hat |
+| Yellow cymbal + opener held | 46 | Open hi-hat |
+| Blue cymbal | 49 | Crash |
+| Green cymbal | 51 | Ride |
+| Kick pedal | 36 | Kick |
+| Hi-hat closing transition | 44 | Pedal close |
+
+MIDI channel 1, fixed velocity 100. By default, pressing the second pedal opens the hi-hat and releasing it closes it. Enable Traditional pedal to reverse this behaviour. Velocity-sensitive triggering is not yet implemented.
+
+## Performance
+
+Measured on the original test PC with the full kit:
+
+| Metric | Balanced polling | Native MIDI fast polling |
+|---|---:|---:|
+| Mean poll gap | 1.921 ms | 1.000 ms |
+| Maximum observed gap | 2.799 ms | 1.304 ms |
+| Polling rate | ~521 Hz | 1,000 Hz |
+| Gaps over 2 ms | Not recorded | 0.00% |
+
+Fast-mode native MIDI session: 132 registered hits. These are software polling measurements, not end-to-end audio latency, hardware report rate or proof of zero missed strikes. Fast polling may occupy most of one logical CPU core. Actual responsiveness also depends on the audio driver, buffer, headphones or speakers.
+
+## Updating
+
+Desktop version 0.5.2 introduces executable self-updates:
+
+1. Stop playback.
+2. Click Update.
+3. Confirm an available newer version.
+4. The updater downloads the versioned binary, checks its SHA-256 hash against the GitHub manifest, retains a previous executable and attempts to restart automatically.
+
+Settings are stored separately under the current user's local application data directory. Updates use an unsigned development release channel; checksums verify download integrity, not independent publisher identity. The desktop self-update flow still requires end-to-end Windows validation.
+
+The older console version remains available through Start.cmd, with U for script updates. It is a fallback, not the primary desktop installation method.
+
+## Build from source
+
+Install the .NET 8 SDK on Windows and run:
+
+```cmd
+dotnet publish StageTourDrumsBridge.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+```
+
+The executable is generated in publish. GitHub Actions builds Windows artifacts and publishes versioned desktop releases with an update manifest. Bump both the project version and Bridge.Version when preparing a new desktop release.
+
+## Known limitations and roadmap
+
+- Fixed MIDI velocity: investigate raw HID reports for strike intensity.
+- Shared-button reports may still cause ambiguous overlapping hits or missed strikes; further hardware testing is needed.
+- Native MIDI setup currently requires compatible Microsoft tools and a one-time endpoint configuration.
+- Desktop updater and dark-theme rendering need broader Windows validation.
+- Configurable mappings, additional drum software presets and improved diagnostics are planned.
+
+## About
+
+Unofficial community project, not affiliated with Stage Tour, Toontrack or Microsoft. Feedback and hardware test results are welcome via [GitHub Issues](https://github.com/unreal3r/StageTourDrumsBridge/issues).
