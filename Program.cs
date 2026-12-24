@@ -51,7 +51,7 @@ public sealed class BridgeWindow:Form {
  public BridgeWindow(bool startupLaunch=false){
  this.startupLaunch=startupLaunch;
  SuspendLayout();AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
- Text="Stage Tour Drums Bridge "+Bridge.Version; ClientSize=new Size(690,700);MinimumSize=new Size(650,520);Font=new Font("Segoe UI",10); 
+ Text="Stage Tour Drums Bridge "+Bridge.Version+" — "+DesktopUpdater.Edition; ClientSize=new Size(690,700);MinimumSize=new Size(650,520);Font=new Font("Segoe UI",10); 
  panel.Dock=DockStyle.Fill;panel.FlowDirection=FlowDirection.TopDown;panel.WrapContents=false;panel.AutoScroll=true;panel.Padding=new Padding(16);Controls.Add(panel);
  var heading=new Label();heading.Text="Stage Tour Drums Bridge";heading.Font=new Font("Segoe UI",19,FontStyle.Bold);heading.AutoSize=true;panel.Controls.Add(heading);
  Row(panel,"Controller",devices,detect,refresh);detect.Text="Detect by snare";refresh.Text="Refresh";
