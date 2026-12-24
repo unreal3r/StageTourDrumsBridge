@@ -34,7 +34,7 @@ public static class Bridge {
  static bool Down(uint bits,int button){return (bits & (1u<<(button-1)))!=0;}
  static void Send(IntPtr h,int note,int velocity){uint rc=midiOutShortMsg(h,(uint)((velocity==0?0x80:0x90)|(note<<8)|(velocity<<16)));if(rc!=0)throw new Exception("MIDI error "+rc);}
  public static void Run(){
- Console.WriteLine("Stage Tour Drums Bridge v0.3.3 experimental");
+ Console.WriteLine("Stage Tour Drums Bridge v0.3.4 experimental");
  int port=-1;
  for(uint i=0;i<midiOutGetNumDevs();i++){MidiCaps c;if(midiOutGetDevCaps((UIntPtr)i,out c,(uint)Marshal.SizeOf(typeof(MidiCaps)))==0){Console.WriteLine("MIDI "+i+": "+c.name);if(c.name=="Stage Tour Drums")port=(int)i;}}
  Console.WriteLine("Connected joystick IDs:");
@@ -47,8 +47,8 @@ public static class Bridge {
  if(!diagnostic){if(port<0)throw new Exception("Create Stage Tour Drums in loopMIDI first");if(midiOutOpen(out h,(uint)port,UIntPtr.Zero,UIntPtr.Zero,0)!=0)throw new Exception("MIDI open failed");}
  Console.WriteLine("Hi-hat: pedal pressed opens by default. Type T for traditional polarity, or Enter for opener.");
  bool traditional=String.Equals(Console.ReadLine(),"T",StringComparison.OrdinalIgnoreCase);
- Console.WriteLine("Polling: Enter = balanced (sleep), F = fast (1 ms target, higher CPU).");
- bool fast=String.Equals(Console.ReadLine(),"F",StringComparison.OrdinalIgnoreCase);
+ Console.WriteLine("Polling: Enter = fast (1 ms target, higher CPU), B = balanced (sleep).");
+ bool fast=!String.Equals(Console.ReadLine(),"B",StringComparison.OrdinalIgnoreCase);
  int[] notes={38,36,42,49,51,48,43,41};
  int[] sentNotes=new int[8];
  bool[] active=new bool[8];
