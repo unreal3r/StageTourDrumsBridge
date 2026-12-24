@@ -18,23 +18,23 @@ public static class Program {
 }
 public sealed class BridgeWindow:Form {
  readonly ComboBox devices=new ComboBox(), output=new ComboBox(),profilePicker=new ComboBox();
- readonly Button editProfile=new Button(),newProfile=new Button(),deleteProfile=new Button();
+ readonly Button editProfile=new DarkButton(),newProfile=new DarkButton(),deleteProfile=new DarkButton();
  List<MidiProfile> profiles=new List<MidiProfile>{MidiProfile.Default()};string savedProfile="Stage Tour / SD3";bool profileLoadFailed;
- readonly CheckBox traditional=new CheckBox(), fast=new CheckBox(), auto=new CheckBox(), priority=new CheckBox();
- readonly Button hid=new Button(),mark=new Button(),copy=new Button();
+ readonly CheckBox traditional=new DarkCheckBox(), fast=new DarkCheckBox(), auto=new DarkCheckBox(), priority=new DarkCheckBox();
+ readonly Button hid=new DarkButton(),mark=new DarkButton(),copy=new DarkButton();
  HidCapture capture;
  HidSession hidPlayback;
  string kitIdentity="";bool requested,closing;DateTime nextRetry;string sessionOutput="";
  ITestTone tone;
  readonly ComboBox audioEngine=new ComboBox();
  readonly NumericUpDown queuePeriods=new NumericUpDown();
- readonly CheckBox stereoTest=new CheckBox(),rawAudio=new CheckBox();
- readonly CheckBox latencyTest=new CheckBox(),testMode=new CheckBox();
+ readonly CheckBox stereoTest=new DarkCheckBox(),rawAudio=new DarkCheckBox();
+ readonly CheckBox latencyTest=new DarkCheckBox(),testMode=new DarkCheckBox();
  readonly FlowLayoutPanel testPanel=new FlowLayoutPanel(),panel=new FlowLayoutPanel();
  readonly ComboBox audioDevice=new ComboBox();
  readonly NumericUpDown toneVolume=new NumericUpDown();
- readonly CheckBox directHid=new CheckBox();
- readonly Button forget=new Button(),play=new Button(), stop=new Button(), detect=new Button(), update=new Button(), raw=new Button(), refresh=new Button();
+ readonly CheckBox directHid=new DarkCheckBox();
+ readonly Button forget=new DarkButton(),play=new DarkButton(), stop=new DarkButton(), detect=new DarkButton(), update=new DarkButton(), raw=new DarkButton(), refresh=new DarkButton();
  readonly Label status=new Label(), count=new Label();
  readonly KitView kitView=new KitView();
  readonly TextBox log=new TextBox();
@@ -73,7 +73,7 @@ public sealed class BridgeWindow:Form {
  }
  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
  protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);int enabled=1;try{if(DwmSetWindowAttribute(Handle,20,ref enabled,4)!=0)DwmSetWindowAttribute(Handle,19,ref enabled,4);}catch(DllNotFoundException){}catch(EntryPointNotFoundException){}}
- static readonly Color Canvas=Color.FromArgb(23,25,30), Surface=Color.FromArgb(35,39,47), Ink=Color.FromArgb(231,235,242), Muted=Color.FromArgb(126,135,150), Border=Color.FromArgb(65,73,87);
+ static readonly Color Canvas=Color.FromArgb(23,25,30), Surface=Color.FromArgb(35,39,47), Ink=Color.FromArgb(231,235,242), Muted=Color.FromArgb(160,170,184), Border=Color.FromArgb(65,73,87);
  void ApplyDarkTheme(Control c){
  c.BackColor=Canvas;c.ForeColor=Ink;
  if(c is Button b){b.FlatStyle=FlatStyle.Flat;b.UseVisualStyleBackColor=false;b.BackColor=Surface;b.FlatAppearance.BorderColor=Border;b.FlatAppearance.MouseOverBackColor=Color.FromArgb(52,60,73);b.FlatAppearance.MouseDownBackColor=Color.FromArgb(66,77,92);}
