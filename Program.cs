@@ -36,6 +36,8 @@ public sealed class BridgeWindow:Form {
  readonly ComboBox audioDevice=new DarkComboBox();
  readonly NumericUpDown toneVolume=new NumericUpDown();
  readonly CheckBox directHid=new DarkCheckBox();
+ readonly Button setup=new DarkButton();
+ bool firstRun;
  readonly Button forget=new DarkButton(),play=new DarkButton(), stop=new DarkButton(), detect=new DarkButton(), update=new DarkButton(), raw=new DarkButton(), refresh=new DarkButton();
  readonly Label status=new Label(), count=new Label();
  readonly CheckBox minimizeTray=new DarkCheckBox(),closeTray=new DarkCheckBox(),startWindows=new DarkCheckBox();
@@ -49,7 +51,7 @@ public sealed class BridgeWindow:Form {
  readonly string settings=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"StageTourDrumsBridge","settings.txt");
  Thread worker; bool detecting,diagnosing; DateTime deadline; Dictionary<uint,uint> baseline=new Dictionary<uint,uint>(); string prior="";
  public BridgeWindow(bool startupLaunch=false){
- this.startupLaunch=startupLaunch;
+ this.startupLaunch=startupLaunch;firstRun=!File.Exists(settings);
  SuspendLayout();AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
  Text="Stage Tour Drums Bridge "+Bridge.Version+" — "+DesktopUpdater.Edition; ClientSize=new Size(690,700);MinimumSize=new Size(650,520);Font=new Font("Segoe UI",10); 
  panel.Dock=DockStyle.Fill;panel.FlowDirection=FlowDirection.TopDown;panel.WrapContents=false;panel.AutoScroll=true;panel.Padding=new Padding(16);Controls.Add(panel);
@@ -60,7 +62,7 @@ public sealed class BridgeWindow:Form {
  traditional.Text="Traditional pedal (press closes)";fast.Text="Fast 1 kHz polling (higher CPU)";auto.Text="Start after snare detection";foreach(var cb in new[]{traditional,fast,auto}){cb.AutoSize=true;panel.Controls.Add(cb);}fast.Checked=true;auto.Checked=true;priority.Text="Above-normal input thread priority (experimental)";priority.AutoSize=true;panel.Controls.Add(priority);directHid.Text="Direct HID playback (recommended)";directHid.Checked=true;directHid.AutoSize=true;panel.Controls.Add(directHid);
  minimizeTray.Text="Minimise to system tray";closeTray.Text="Close to system tray";startWindows.Text="Start with Windows";
  foreach(var cb in new[]{minimizeTray,closeTray,startWindows}){cb.AutoSize=true;panel.Controls.Add(cb);}
- Row(panel,"",play,stop,update);play.Text="Start";stop.Text="Stop";raw.Text="Diagnostics";update.Text="Update"; 
+ Row(panel,"",play,stop,update,setup);setup.Text="Setup";setup.Click+=(s,e)=>RunSetup(false);play.Text="Start";stop.Text="Stop";raw.Text="Diagnostics";update.Text="Update"; 
  testMode.Text="Test mode / advanced diagnostics";testMode.AutoSize=true;panel.Controls.Add(testMode);
  testPanel.AutoSize=true;testPanel.AutoSizeMode=AutoSizeMode.GrowAndShrink;testPanel.FlowDirection=FlowDirection.TopDown;testPanel.WrapContents=false;panel.Controls.Add(testPanel);
  latencyTest.Text="Latency test (snare beep, no MIDI)";latencyTest.AutoSize=true;testPanel.Controls.Add(latencyTest);
@@ -82,11 +84,28 @@ public sealed class BridgeWindow:Form {
  profilePicker.SelectedIndexChanged+=(s,e)=>{UpdateProfileButtons();SaveSettings();};editProfile.Click+=(s,e)=>EditProfile(false);newProfile.Click+=(s,e)=>EditProfile(true);deleteProfile.Click+=(s,e)=>DeleteProfile();UpdateProfileButtons();
  hid.Click+=(s,e)=>ToggleCapture();mark.Click+=(s,e)=>{if(capture!=null){string label=Microsoft.VisualBasic.Interaction.InputBox("Label the next test (e.g. soft snare)","HID test marker","");if(!String.IsNullOrWhiteSpace(label)){capture.Mark(label.Replace("\r"," ").Replace("\n"," "));AppendLog("Marker: "+label);}}};copy.Click+=(s,e)=>{if(log.TextLength>0)Clipboard.SetText(log.Text);};
  detect.Click+=(s,e)=>{if(directHid.Checked)StartPlaying();else BeginDetect();};refresh.Click+=(s,e)=>{RefreshDevices();if(testMode.Checked)RefreshAudioDevices();};play.Click+=(s,e)=>StartPlaying();stop.Click+=(s,e)=>StopPlaying();raw.Click+=(s,e)=>{if(devices.SelectedItem==null)return;detecting=false;diagnosing=true;prior="";status.Text="Raw joystick diagnostics: compare soft and hard hits.";};update.Click+=(s,e)=>UpdateApp();
- tick.Interval=15;tick.Tick+=(s,e)=>OnTick();tick.Start();FormClosing+=(s,e)=>{if(operationBusy&&!exitRequested&&e.CloseReason==CloseReason.UserClosing){e.Cancel=true;return;}if(!exitRequested&&closeTray.Checked&&e.CloseReason==CloseReason.UserClosing&&!operationBusy&&capture==null){e.Cancel=true;HideToTray();return;}closing=true;requested=false;tray.Visible=false;EndCapture();EndHidPlayback();Bridge.Stop();if(worker!=null)worker.Join(1000);EndTone();SaveSettings();tray.Dispose();trayMenu.Dispose();};ResumeLayout(true);DpiChanged+=(s,e)=>{BeginInvoke(new Action(FitContent));};Shown+=(s,e)=>{FitContent();if(auto.Checked){if(directHid.Checked)StartPlaying();else BeginDetect();}if(startupLaunch)BeginInvoke(new Action(HideToTray));};
+ tick.Interval=15;tick.Tick+=(s,e)=>OnTick();tick.Start();FormClosing+=(s,e)=>{if(operationBusy&&!exitRequested&&e.CloseReason==CloseReason.UserClosing){e.Cancel=true;return;}if(!exitRequested&&closeTray.Checked&&e.CloseReason==CloseReason.UserClosing&&!operationBusy&&capture==null){e.Cancel=true;HideToTray();return;}closing=true;requested=false;tray.Visible=false;EndCapture();EndHidPlayback();Bridge.Stop();if(worker!=null)worker.Join(1000);EndTone();SaveSettings();tray.Dispose();trayMenu.Dispose();};ResumeLayout(true);DpiChanged+=(s,e)=>{BeginInvoke(new Action(FitContent));};Shown+=(s,e)=>{FitContent();if(firstRun&&!startupLaunch){RunSetup(true);return;}if(auto.Checked){if(directHid.Checked)StartPlaying();else BeginDetect();}if(startupLaunch)BeginInvoke(new Action(HideToTray));};
  }
  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
  protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);int enabled=1;try{if(DwmSetWindowAttribute(Handle,20,ref enabled,4)!=0)DwmSetWindowAttribute(Handle,19,ref enabled,4);}catch(DllNotFoundException){}catch(EntryPointNotFoundException){}}
  static readonly Color Canvas=Color.FromArgb(23,25,30), Surface=Color.FromArgb(35,39,47), Ink=Color.FromArgb(231,235,242), Muted=Color.FromArgb(160,170,184), Border=Color.FromArgb(65,73,87);
+ void RunSetup(bool first){
+  if(operationBusy||requested||worker!=null||hidPlayback!=null||capture!=null)return;
+  detecting=diagnosing=false;operationBusy=true;SetBusy(true);stop.Enabled=false;
+  bool accepted=false;
+  try{
+   using var wizard=new SetupWizard(output.SelectedItem as string??preferred,traditional.Checked,auto.Checked,minimizeTray.Checked,closeTray.Checked,startWindows.Checked,startWindows.Enabled);
+   if(wizard.ShowDialog(this)!=DialogResult.OK){status.Text="Setup skipped. Use Setup to configure the bridge later.";return;}
+   preferred=wizard.Port;traditional.Checked=wizard.Traditional;auto.Checked=wizard.AutoStart;
+   output.SelectedIndex=-1;RefreshDevices();
+   if(output.Items.Contains(preferred))output.SelectedItem=preferred;else output.SelectedIndex=-1;
+   minimizeTray.Checked=wizard.MinimizeTray;closeTray.Checked=wizard.CloseTray;
+   if(startWindows.Enabled)startWindows.Checked=wizard.StartWindows;
+   SaveSettings();firstRun=false;accepted=true;status.Text="Setup complete. Select the same MIDI endpoint in your drum software.";
+  }catch(Exception ex){status.Text="Setup failed: "+ex.Message;AppendLog(status.Text);}
+  finally{operationBusy=false;SetBusy(false);FitContent();}
+  if(accepted&&auto.Checked){if(directHid.Checked)StartPlaying();else BeginDetect();}
+ }
  void InitializeTray(){
   initializingTray=true;
   try{startWindows.Checked=WindowsStartup.Enabled;}catch(Exception ex){AppendLog("Startup settings: "+ex.Message);startWindows.Enabled=false;}
@@ -233,7 +252,7 @@ public sealed class BridgeWindow:Form {
  void BeginDetect(){if(worker!=null||capture!=null)return;RefreshDevices();baseline.Clear();foreach(uint id in Bridge.Devices())baseline[id]=Bridge.ReadButtons(id);detecting=true;deadline=DateTime.UtcNow.AddSeconds(15);status.Text="Hit the red snare to identify your kit (15 seconds).";}
  void StartPlaying(){if(worker!=null||capture!=null||hidPlayback!=null)return;if(directHid.Checked){StartHidPlayback();return;}if(devices.SelectedItem==null||(!latencyTest.Checked&&output.SelectedItem==null)){status.Text="No controller or MIDI port. Refresh after connecting.";return;}detecting=diagnosing=false;SaveSettings();Bridge.BoostPriority=priority.Checked;try{BeginTone();worker=Bridge.Start((uint)devices.SelectedItem,output.SelectedItem as string??"",traditional.Checked,fast.Checked,tone==null?null:new Action(tone.Hit),latencyTest.Checked?MidiProfile.Default():SelectedProfile.Snapshot());status.Text=tone!=null?"Latency test: strike red snare":"Playing";SetBusy(true);}catch(Exception ex){EndTone();status.Text=ex.Message.Split('\n')[0];AppendLog(ex.Message);}}
  void SetOptimisedControls(bool idle){queuePeriods.Enabled=stereoTest.Enabled=rawAudio.Enabled=idle&&latencyTest.Checked&&audioEngine.SelectedIndex==4;}
- void SetBusy(bool busy){foreach(Control c in new Control[]{devices,output,traditional,fast,auto,priority,directHid,play,detect,refresh,raw,update,hid,latencyTest,testMode,forget,profilePicker,conservative,retrigger,replay})c.Enabled=!busy;UpdateProfileButtons();conservative.Enabled=retrigger.Enabled=!busy&&directHid.Checked;fast.Visible=priority.Visible=!directHid.Checked;fast.Enabled=priority.Enabled=devices.Enabled=!busy&&!directHid.Checked;audioEngine.Enabled=audioDevice.Enabled=toneVolume.Enabled=!busy&&latencyTest.Checked;SetOptimisedControls(!busy);stop.Enabled=true;}
+ void SetBusy(bool busy){foreach(Control c in new Control[]{devices,output,traditional,fast,auto,priority,directHid,play,detect,refresh,raw,update,hid,latencyTest,testMode,forget,profilePicker,conservative,retrigger,replay,setup})c.Enabled=!busy;UpdateProfileButtons();conservative.Enabled=retrigger.Enabled=!busy&&directHid.Checked;fast.Visible=priority.Visible=!directHid.Checked;fast.Enabled=priority.Enabled=devices.Enabled=!busy&&!directHid.Checked;audioEngine.Enabled=audioDevice.Enabled=toneVolume.Enabled=!busy&&latencyTest.Checked;SetOptimisedControls(!busy);stop.Enabled=true;}
  long nextTrayRefresh;
  void OnTick(){
  long now=Environment.TickCount64;if(now>=nextTrayRefresh){nextTrayRefresh=now+500;RefreshTray();}
