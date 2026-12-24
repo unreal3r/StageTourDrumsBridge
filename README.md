@@ -2,7 +2,7 @@
 
 A low-latency Windows MIDI bridge for the Stage Tour drum kit, designed for Superior Drummer 3 and other MIDI-compatible drum instruments.
 
-**Current desktop version: 0.8.1 (experimental)**
+**Current desktop version: 0.9.0 (experimental)**
 
 Play your kit without Joystick Gremlin, vJoy, MJoy or loopMIDI running in the background. The bridge reads the physical controller in PC 2 mode and sends MIDI through Windows MIDI Services. A loopMIDI fallback is still available.
 
@@ -122,7 +122,7 @@ Stop playback, enable Direct HID playback, select the MIDI output and press Star
 
 ## Acoustic latency test (0.8.0)
 
-This optional diagnostic generates a 40 ms, 2.4 kHz tone from red snare hits instead of sending MIDI. It uses a separate Windows waveOut audio path and does not modify Superior Drummer or Windows default audio settings.
+This optional diagnostic generates a 40 ms, 2.4 kHz tone from red snare hits instead of sending MIDI. It uses a separate test audio path and does not modify Superior Drummer or Windows default audio settings. Version 0.9.0 adds WASAPI audio engines.
 
 1. Stop normal playback. Enable Latency test (snare beep, no MIDI).
 2. Select your test audio output (or Windows default output). Device names may be truncated by the legacy audio API. Begin at a low tone volume; the numeric control is digital tone amplitude in percent, not system volume.
@@ -131,6 +131,17 @@ This optional diagnostic generates a 40 ms, 2.4 kHz tone from red snare hits ins
 5. Press Stop. The log reports submitted and skipped tones. Disable Latency test to resume MIDI playback.
 
 This test includes the hardware, input engine and waveOut audio output path, but excludes SD3 processing and its actual audio backend. It cannot establish SD3's end-to-end latency. The audio stream is opened only for the test session; avoid changing devices while running. If you experience audio problems, stop the test and close the application. Test mode is not persisted and is off on launch.
+
+### Comparing Windows audio APIs (0.9.0)
+
+Choose Audio API before selecting the test endpoint:
+
+- WaveOut (baseline): the original tone test.
+- WASAPI shared: continuous event-driven rendering at the normal shared engine period.
+- WASAPI low-latency shared: requests the minimum supported shared engine period using IAudioClient3; unsupported or locked periods report an error.
+- WASAPI exclusive (optional): requests an exclusive event-driven stream at the device minimum period, with buffer alignment handling. The endpoint must support the requested mix format; unsupported formats or occupied devices report an error. Close SD3 and other audio applications first; exclusive mode can temporarily block other audio on that endpoint. Confirmation is required.
+
+WASAPI reports endpoint format, buffer size, requested period and driver-reported stream latency in the log. Those numbers are not physical acoustic latency. The continuous stream renders silence between tones. Keep Direct HID and tone amplitude fixed across comparisons, reselect the same output after changing APIs, and record isolated strikes using the same microphone position. The diagnostic remains opt-in and does not send MIDI. All WASAPI paths require hardware validation.
 
 ## Updating
 
