@@ -2,7 +2,7 @@
 
 A low-latency Windows MIDI bridge for the Stage Tour drum kit, designed for Superior Drummer 3 and other MIDI-compatible drum instruments.
 
-**Current desktop version: 0.7.0 (experimental)**
+**Current desktop version: 0.8.0 (experimental)**
 
 Play your kit without Joystick Gremlin, vJoy, MJoy or loopMIDI running in the background. The bridge reads the physical controller in PC 2 mode and sends MIDI through Windows MIDI Services. A loopMIDI fallback is still available.
 
@@ -117,6 +117,18 @@ For raw HID investigation, stop playback, disconnect unrelated game controllers,
 ## Experimental direct HID playback (0.7.0)
 
 Stop playback, enable Direct HID playback, select the MIDI output and press Start. Hit the red snare once to identify the controller, then release it and play normally. The identification hit is intentionally not sent as MIDI. Disconnect unrelated game controllers first. The decoder uses the observed five-byte PC 2 reports and suppresses duplicate held states. Stop to see MIDI call duration, host dispatch timing and CPU usage. Fast polling and input-thread priority controls apply only to the legacy engine. Disable Direct HID playback to return to the proven polling engine. HID is opt-in each launch; no velocity sensitivity is claimed. Note-off scheduling uses a Windows Forms timer, and input is dispatched on the UI message thread; actual timing and hardware compatibility need testing.
+
+## Acoustic latency test (0.8.0)
+
+This optional diagnostic generates a 40 ms, 2.4 kHz tone from red snare hits instead of sending MIDI. It uses a separate Windows waveOut audio path and does not modify Superior Drummer or Windows default audio settings.
+
+1. Stop normal playback. Enable Latency test (snare beep, no MIDI).
+2. Select your test audio output (or Windows default output). Device names may be truncated by the legacy audio API. Begin at a low tone volume; the numeric control is digital tone amplitude in percent, not system volume.
+3. Choose Direct HID, Fast or Balanced as usual. Press Start. For HID, strike the snare once to identify the controller and release it before recording.
+4. Record the physical stick impact and tone on the same smartphone recording. Position the microphone near the pad and headphone driver or speaker, with similar acoustic distances. Use isolated strikes about two seconds apart.
+5. Press Stop. The log reports submitted and skipped tones. Disable Latency test to resume MIDI playback.
+
+This test includes the hardware, input engine and waveOut audio output path, but excludes SD3 processing and its actual audio backend. It cannot establish SD3's end-to-end latency. The audio stream is opened only for the test session; avoid changing devices while running. If you experience audio problems, stop the test and close the application. Test mode is not persisted and is off on launch.
 
 ## Updating
 
