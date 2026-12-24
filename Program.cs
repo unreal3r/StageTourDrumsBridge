@@ -82,7 +82,7 @@ public sealed class BridgeWindow:Form {
  profilePicker.SelectedIndexChanged+=(s,e)=>{UpdateProfileButtons();SaveSettings();};editProfile.Click+=(s,e)=>EditProfile(false);newProfile.Click+=(s,e)=>EditProfile(true);deleteProfile.Click+=(s,e)=>DeleteProfile();UpdateProfileButtons();
  hid.Click+=(s,e)=>ToggleCapture();mark.Click+=(s,e)=>{if(capture!=null){string label=Microsoft.VisualBasic.Interaction.InputBox("Label the next test (e.g. soft snare)","HID test marker","");if(!String.IsNullOrWhiteSpace(label)){capture.Mark(label.Replace("\r"," ").Replace("\n"," "));AppendLog("Marker: "+label);}}};copy.Click+=(s,e)=>{if(log.TextLength>0)Clipboard.SetText(log.Text);};
  detect.Click+=(s,e)=>{if(directHid.Checked)StartPlaying();else BeginDetect();};refresh.Click+=(s,e)=>{RefreshDevices();if(testMode.Checked)RefreshAudioDevices();};play.Click+=(s,e)=>StartPlaying();stop.Click+=(s,e)=>StopPlaying();raw.Click+=(s,e)=>{if(devices.SelectedItem==null)return;detecting=false;diagnosing=true;prior="";status.Text="Raw joystick diagnostics: compare soft and hard hits.";};update.Click+=(s,e)=>UpdateApp();
- tick.Interval=15;tick.Tick+=(s,e)=>OnTick();tick.Start();FormClosing+=(s,e)=>{if(!exitRequested&&closeTray.Checked&&e.CloseReason==CloseReason.UserClosing&&!operationBusy){e.Cancel=true;HideToTray();return;}closing=true;requested=false;tray.Visible=false;EndCapture();EndHidPlayback();Bridge.Stop();if(worker!=null)worker.Join(1000);EndTone();SaveSettings();tray.Dispose();trayMenu.Dispose();};ResumeLayout(true);DpiChanged+=(s,e)=>{BeginInvoke(new Action(FitContent));};Shown+=(s,e)=>{FitContent();if(auto.Checked){if(directHid.Checked)StartPlaying();else BeginDetect();}if(startupLaunch)BeginInvoke(new Action(HideToTray));};
+ tick.Interval=15;tick.Tick+=(s,e)=>OnTick();tick.Start();FormClosing+=(s,e)=>{if(operationBusy&&!exitRequested&&e.CloseReason==CloseReason.UserClosing){e.Cancel=true;return;}if(!exitRequested&&closeTray.Checked&&e.CloseReason==CloseReason.UserClosing&&!operationBusy&&capture==null){e.Cancel=true;HideToTray();return;}closing=true;requested=false;tray.Visible=false;EndCapture();EndHidPlayback();Bridge.Stop();if(worker!=null)worker.Join(1000);EndTone();SaveSettings();tray.Dispose();trayMenu.Dispose();};ResumeLayout(true);DpiChanged+=(s,e)=>{BeginInvoke(new Action(FitContent));};Shown+=(s,e)=>{FitContent();if(auto.Checked){if(directHid.Checked)StartPlaying();else BeginDetect();}if(startupLaunch)BeginInvoke(new Action(HideToTray));};
  }
  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
  protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);int enabled=1;try{if(DwmSetWindowAttribute(Handle,20,ref enabled,4)!=0)DwmSetWindowAttribute(Handle,19,ref enabled,4);}catch(DllNotFoundException){}catch(EntryPointNotFoundException){}}
@@ -99,25 +99,26 @@ public sealed class BridgeWindow:Form {
   trayMenu.Items.Add(new ToolStripSeparator());
   var autoStartItem=new ToolStripMenuItem("Start with Windows"){CheckOnClick=true,Checked=startWindows.Checked,Enabled=startWindows.Enabled};
   trayMenu.Items.Add(autoStartItem);
-  trayMenu.Items.Add("Exit",null,(s,e)=>{exitRequested=true;Close();});
+  trayMenu.Items.Add("Exit",null,(s,e)=>{if(operationBusy)return;exitRequested=true;Close();});
   tray.ContextMenuStrip=trayMenu;
   tray.DoubleClick+=(s,e)=>RestoreWindow();
   trayStart.Click+=(s,e)=>{if(!operationBusy&&!requested&&worker==null&&hidPlayback==null&&capture==null){if(latencyTest.Checked)RestoreWindow();else StartPlaying();}};
   trayStop.Click+=(s,e)=>{if(!operationBusy&&capture==null)StopPlaying();};
   trayMenu.Opening+=(s,e)=>RefreshTray();
-  Resize+=(s,e)=>{if(WindowState==FormWindowState.Minimized&&minimizeTray.Checked&&!operationBusy)HideToTray();};
+  trayMenu.BackColor=Surface;trayMenu.ForeColor=Ink;foreach(ToolStripItem item in trayMenu.Items){item.BackColor=Surface;item.ForeColor=Ink;}
+  Resize+=(s,e)=>{if(WindowState==FormWindowState.Minimized&&minimizeTray.Checked&&!operationBusy&&capture==null)HideToTray();};
   minimizeTray.CheckedChanged+=(s,e)=>SaveSettings();
   closeTray.CheckedChanged+=(s,e)=>SaveSettings();
   startWindows.CheckedChanged+=(s,e)=>{if(initializingTray)return;try{WindowsStartup.Set(startWindows.Checked);}catch(Exception ex){MessageBox.Show(this,ex.Message,"Windows startup");initializingTray=true;startWindows.Checked=!startWindows.Checked;initializingTray=false;}autoStartItem.Checked=startWindows.Checked;};
   autoStartItem.CheckedChanged+=(s,e)=>{if(startWindows.Checked!=autoStartItem.Checked)startWindows.Checked=autoStartItem.Checked;};
   RefreshTray();
  }
- void HideToTray(){if(closing||operationBusy)return;Hide();tray.Visible=true;RefreshTray();}
+ void HideToTray(){if(closing||operationBusy||capture!=null)return;Hide();tray.Visible=true;RefreshTray();}
  void RestoreWindow(){if(closing)return;Show();WindowState=FormWindowState.Normal;Activate();FitContent();}
  void RefreshTray(){
   string state=operationBusy?"Busy":capture!=null?"Capturing HID":KitActivity.Connected?(latencyTest.Checked?"Audio test active":"Kit connected"):requested||hidPlayback!=null||worker!=null?"Waiting for input / MIDI":"Stopped";
   string tooltip="Stage Tour Drums Bridge — "+state;
-  if(tray.Text!=tooltip)tray.Text=tooltip.Length>63?tooltip.Substring(0,63):tooltip;
+  tooltip=tooltip.Length>63?tooltip.Substring(0,63):tooltip;if(tray.Text!=tooltip)tray.Text=tooltip;
   trayState.Text=state;trayStart.Enabled=!operationBusy&&!requested&&hidPlayback==null&&worker==null&&capture==null;
   trayStop.Enabled=!operationBusy&&capture==null&&(requested||hidPlayback!=null||worker!=null||detecting);
  }
