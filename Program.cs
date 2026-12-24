@@ -110,7 +110,7 @@ public sealed class BridgeWindow:Form {
   initializingTray=true;
   try{startWindows.Checked=WindowsStartup.Enabled;}catch(Exception ex){AppendLog("Startup settings: "+ex.Message);startWindows.Enabled=false;}
   initializingTray=false;
-  tray.Icon=SystemIcons.Application;tray.Text="Stage Tour Drums Bridge";tray.Visible=true;
+  Icon=Icon.ExtractAssociatedIcon(Environment.ProcessPath)??SystemIcons.Application;tray.Icon=Icon;tray.Text="Stage Tour Drums Bridge";tray.Visible=true;
   trayState.Enabled=false;
   trayMenu.Items.Add(trayState);trayMenu.Items.Add(new ToolStripSeparator());
   trayMenu.Items.Add("Open application",null,(s,e)=>RestoreWindow());

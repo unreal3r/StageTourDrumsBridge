@@ -2,7 +2,7 @@
 
 A low-latency Windows MIDI bridge for the Stage Tour drum kit, designed for Superior Drummer 3 and other MIDI-compatible drum instruments.
 
-**Current desktop version: 0.15.0 (experimental)**
+**Current desktop version: 0.15.1 (experimental)**
 
 Play your kit without Joystick Gremlin, vJoy, MJoy or loopMIDI running in the background. The bridge reads the physical controller in PC 2 mode and sends MIDI through Windows MIDI Services. A loopMIDI fallback is still available.
 
@@ -32,6 +32,10 @@ The executables are unsigned and experimental. Only download them from this repo
 - Stage Tour drum controller connected to the PC, powered on and in **PC 2 mode**.
 - A MIDI-compatible drum instrument such as Superior Drummer 3.
 - Cymbal expansion and second pedal are optional for the corresponding articulations.
+
+## Application icon (0.15.1)
+
+The executable, main window and system tray now use a custom midnight-blue icon with red, yellow, blue and green pads, the middle two raised. Seven icon sizes (16, 24, 32, 48, 64, 128 and 256 pixels) are embedded in both editions.
 
 ## First-run setup wizard (0.15.0)
 
