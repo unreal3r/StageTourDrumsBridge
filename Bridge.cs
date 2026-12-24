@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
 public static class Bridge {
- public const string Version="0.12.4";
+ public const string Version="0.13.0";
  public static volatile bool StopRequested;
  public static long HitCount;
  public static bool BoostPriority;
