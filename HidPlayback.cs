@@ -1,0 +1,92 @@
+using System;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+using System.Collections.Generic;
+using System.Threading;
+
+internal sealed class HidPlayback : NativeWindow, IDisposable {
+ [StructLayout(LayoutKind.Sequential)] struct Registration {public ushort page,usage;public uint flags;public IntPtr target;}
+ [StructLayout(LayoutKind.Sequential)] struct Header {public uint type,size;public IntPtr device,param;}
+ [DllImport("user32.dll",SetLastError=true)] static extern bool RegisterRawInputDevices(Registration[] devices,uint count,uint size);
+ [DllImport("user32.dll",SetLastError=true)] static extern uint GetRawInputData(IntPtr raw,uint command,IntPtr data,ref uint size,uint header);
+ [DllImport("winmm.dll")] static extern uint midiOutOpen(out IntPtr h,uint id,UIntPtr cb,UIntPtr instance,uint flags);
+ [DllImport("winmm.dll")] static extern uint midiOutShortMsg(IntPtr h,uint msg);
+ [DllImport("winmm.dll")] static extern uint midiOutClose(IntPtr h);
+ readonly bool traditional;
+ readonly Action<string> status;
+ readonly Stopwatch clock=Stopwatch.StartNew();
+ readonly TimeSpan cpuStart;
+ readonly int[] notes={38,36,42,49,51,48,43,41};
+ readonly uint[] masks={2,16,40,36,33,520,516,513};
+ readonly bool[] held=new bool[8];
+ readonly int[] sounding=new int[8];
+ readonly long[] off=new long[8];
+ readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer{Interval=5};
+ IntPtr device,midi,buffer; uint capacity; bool registered,disposed,wasOpen;
+ long reports,edges,calls,sendTicks,sendMax,dispatchTicks,dispatchMax;
+ public string Summary {get;private set;}="";
+ public HidPlayback(string output,bool traditional,Action<string> status){
+ this.traditional=traditional;this.status=status;wasOpen=traditional;
+ using(var proc=Process.GetCurrentProcess())cpuStart=proc.TotalProcessorTime;
+ Bridge.HitCount=0;
+ int port=Bridge.FindPort(output);if(port<0)throw new Exception("MIDI port unavailable");
+ if(midiOutOpen(out midi,(uint)port,UIntPtr.Zero,UIntPtr.Zero,0)!=0)throw new Exception("MIDI open failed");
+ try{
+ CreateHandle(new CreateParams{Caption="Stage Tour HID playback"});
+ var regs=new[]{new Registration{page=1,usage=4,flags=0x2100,target=Handle},new Registration{page=1,usage=5,flags=0x2100,target=Handle},new Registration{page=1,usage=8,flags=0x2100,target=Handle}};
+ if(!RegisterRawInputDevices(regs,(uint)regs.Length,(uint)Marshal.SizeOf<Registration>()))throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+ registered=true;timer.Tick+=(s,e)=>{try{Expire();}catch(Exception ex){Fail(ex.Message);}};timer.Start();
+ status("HID: hit red snare to identify kit; release before playing.");
+ }catch{Dispose();throw;}
+ }
+ void Send(int note,int velocity){
+ long start=Stopwatch.GetTimestamp();uint rc=midiOutShortMsg(midi,(uint)((velocity==0?0x80:0x90)|(note<<8)|(velocity<<16)));
+ long elapsed=Stopwatch.GetTimestamp()-start;calls++;sendTicks+=elapsed;sendMax=Math.Max(sendMax,elapsed);
+ if(rc!=0)throw new Exception("MIDI error "+rc);
+ }
+ void Expire(){long now=Stopwatch.GetTimestamp();for(int i=0;i<8;i++)if(sounding[i]!=0&&now>=off[i]){Send(sounding[i],0);sounding[i]=0;}}
+ void Fail(string message){Dispose();status("HID stopped: "+message);}
+ protected override void WndProc(ref Message m){
+ if(!disposed){try{if(m.Msg==0x00FF)Read(m.LParam);else if(m.Msg==0x00FE&&m.WParam.ToInt64()==2&&device!=IntPtr.Zero&&m.LParam==device)Fail("controller disconnected");}catch(Exception ex){Fail(ex.Message);}}
+ base.WndProc(ref m);
+ }
+ void Read(IntPtr raw){
+ long start=Stopwatch.GetTimestamp();uint size=0,hs=(uint)Marshal.SizeOf<Header>();
+ if(GetRawInputData(raw,0x10000003,IntPtr.Zero,ref size,hs)==uint.MaxValue||size<hs+8||size>1048576)return;
+ if(size>capacity){buffer=Marshal.ReAllocHGlobal(buffer,(IntPtr)size);capacity=size;}
+ if(GetRawInputData(raw,0x10000003,buffer,ref size,hs)!=size)return;
+ var h=Marshal.PtrToStructure<Header>(buffer);if(h.type!=2||(device!=IntPtr.Zero&&h.device!=device))return;
+ int length=Marshal.ReadInt32(buffer,(int)hs),count=Marshal.ReadInt32(buffer,(int)hs+4);
+ if(length!=5||count<=0||(long)length*count>size-hs-8)return;
+ for(int i=0;i<count;i++){
+ int p=(int)hs+8+i*length;
+ byte a=Marshal.ReadByte(buffer,p),b=Marshal.ReadByte(buffer,p+1),c=Marshal.ReadByte(buffer,p+2),d=Marshal.ReadByte(buffer,p+3),e=Marshal.ReadByte(buffer,p+4);
+ if(a!=0||e!=0||(b&~63)!=0||(c&~3)!=0)continue;
+ uint bits=(uint)(b|(c<<8));
+ if(device==IntPtr.Zero){if(b!=2||c!=2||d!=0)continue;device=h.device;held[0]=true;wasOpen=traditional;status("HID playing (experimental)");continue;}
+ reports++;Decode(bits);
+ }
+ long elapsed=Stopwatch.GetTimestamp()-start;dispatchTicks+=elapsed;dispatchMax=Math.Max(dispatchMax,elapsed);edges++;
+ }
+ void Decode(uint bits){
+ bool open=((bits&256)!=0)!=traditional;
+ if(wasOpen&&!open){if(sounding[2]!=0){Send(sounding[2],0);sounding[2]=0;}Send(44,100);Send(44,0);}
+ wasOpen=open;long now=Stopwatch.GetTimestamp();
+ for(int i=0;i<8;i++){
+ bool active=(bits&masks[i])==masks[i];
+ if(active&&!held[i]){if(sounding[i]!=0)Send(sounding[i],0);int note=i==2&&open?46:notes[i];Send(note,100);sounding[i]=note;off[i]=now+Stopwatch.Frequency/50;Interlocked.Increment(ref Bridge.HitCount);}
+ held[i]=active;
+ }
+ }
+ public void Dispose(){
+ if(disposed)return;disposed=true;timer.Stop();timer.Dispose();
+ if(registered){var regs=new[]{new Registration{page=1,usage=4,flags=1},new Registration{page=1,usage=5,flags=1},new Registration{page=1,usage=8,flags=1}};RegisterRawInputDevices(regs,(uint)regs.Length,(uint)Marshal.SizeOf<Registration>());}
+ if(midi!=IntPtr.Zero){foreach(int n in sounding)if(n!=0)midiOutShortMsg(midi,(uint)(0x80|(n<<8)));midiOutClose(midi);midi=IntPtr.Zero;}
+ if(buffer!=IntPtr.Zero){Marshal.FreeHGlobal(buffer);buffer=IntPtr.Zero;}
+ if(Handle!=IntPtr.Zero)DestroyHandle();
+ double cpu;using(var proc=Process.GetCurrentProcess())cpu=(proc.TotalProcessorTime-cpuStart).TotalMilliseconds/Math.Max(1,clock.Elapsed.TotalMilliseconds)*100;
+ Summary=FormattableString.Invariant($"HID hits: {Bridge.HitCount}; reports: {reports}; dispatch avg: {dispatchTicks*1000.0/Stopwatch.Frequency/Math.Max(1,edges):F3} ms; max: {dispatchMax*1000.0/Stopwatch.Frequency:F3} ms; MIDI calls: {calls}; avg: {sendTicks*1000.0/Stopwatch.Frequency/Math.Max(1,calls):F3} ms; max: {sendMax*1000.0/Stopwatch.Frequency:F3} ms; CPU: {cpu:F1}% of one logical core");
+ }
+ public bool IsDisposed=>disposed;
+}
