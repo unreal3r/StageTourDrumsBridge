@@ -76,8 +76,8 @@ public sealed class BridgeWindow:Form {
  void EndHidPlayback(){if(hidPlayback==null)return;hidPlayback.Dispose();AppendLog(hidPlayback.Summary);hidPlayback=null;EndTone();SetBusy(false);}
  void RefreshAudioDevices(){
  audioDevice.Items.Clear();
- try{if(audioEngine.SelectedIndex==0){foreach(var d in LatencyTone.Devices())audioDevice.Items.Add(d);}else{foreach(var d in WasapiTone.Devices())audioDevice.Items.Add(d);}if(audioDevice.Items.Count>0)audioDevice.SelectedIndex=0;}
- catch(Exception ex){status.Text="Audio enumeration failed: "+ex.Message;}
+ try{if(audioEngine.SelectedIndex==0){foreach(var d in LatencyTone.Devices())audioDevice.Items.Add(d);}else{foreach(var d in WasapiTone.Devices(message=>{status.Text=message;AppendLog(message);}))audioDevice.Items.Add(d);}if(audioDevice.Items.Count>0)audioDevice.SelectedIndex=0;}
+ catch(Exception ex){status.Text="Audio enumeration failed: "+ex.Message;AppendLog(status.Text);}
  }
  void BeginTone(){
  if(!latencyTest.Checked)return;
