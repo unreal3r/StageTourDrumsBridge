@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
 public static class Bridge {
- public const string Version="0.10.0";
+ public const string Version="0.11.0";
  public static volatile bool StopRequested;
  public static long HitCount;
  public static bool BoostPriority;
@@ -35,6 +35,7 @@ public static class Bridge {
  static int Bin(double ms){return (int)Math.Min(2000,Math.Max(0,Math.Ceiling(ms*100)));}
  static string Percentile(long[] bins,long count,double fraction){if(count==0)return "n/a";long limit=(long)Math.Ceiling(count*fraction),sum=0;for(int i=0;i<bins.Length;i++){sum+=bins[i];if(sum>=limit)return i==2000?">=19.99 ms":(i/100.0).ToString("F2")+" ms";}return "n/a";}
  public static void Play(uint id,string output,bool traditional,bool fast,bool console,Action tone=null){
+ KitActivity.Reset();
  int port=FindPort(output);
  if(tone==null&&port<0)throw new Exception("MIDI port unavailable: "+output);
  IntPtr h=IntPtr.Zero;
@@ -58,7 +59,7 @@ public static class Bridge {
  previous=initial.buttons;
  held[0]=Down(previous,2);held[1]=Down(previous,5);
  for(int k=0;k<3;k++){held[2+k]=Down(previous,colors[k])&&Down(previous,6);held[5+k]=Down(previous,colors[k])&&Down(previous,10);}
- wasOpen=Down(previous,9)!=traditional;
+ wasOpen=Down(previous,9)!=traditional;KitActivity.Connect(wasOpen);
  Console.WriteLine("Ready. Esc stops. Release all pads before playing. Live hit logging disabled in MIDI mode.");
  lastPoll=clock.Elapsed.TotalMilliseconds;nextPoll=lastPoll;
  while(true){
@@ -70,7 +71,7 @@ public static class Bridge {
  if(state!=prior){Console.WriteLine("{0:F2} {1}",now,state);prior=state;}
  }else{
  double gap=now-lastPoll;lastPoll=now;polls++;sumGap+=gap;if(gap>maxGap)maxGap=gap;if(gap>2.0)overTwo++;gapHistogram[Bin(gap)]++;readTicks+=readElapsed;if(readElapsed>readMax)readMax=readElapsed;readHistogram[Bin(readElapsed*1000.0/Stopwatch.Frequency)]++;
- bool open=Down(j.buttons,9)!=traditional;
+ bool open=Down(j.buttons,9)!=traditional;KitActivity.PedalState(open);
  if(wasOpen&&!open){
  if(sounding[2]){Send(h,sentNotes[2],0);sounding[2]=false;}
  Send(h,44,100);Send(h,44,0);
@@ -80,7 +81,7 @@ public static class Bridge {
  for(int k=0;k<3;k++){active[2+k]=Down(j.buttons,colors[k])&&Down(j.buttons,6);active[5+k]=Down(j.buttons,colors[k])&&Down(j.buttons,10);}
  for(int k=0;k<8;k++){
  if(sounding[k]&&now>=off[k]){Send(h,sentNotes[k],0);sounding[k]=false;}
- if(active[k]&&!held[k]){if(tone!=null&&k==0)tone();if(sounding[k])Send(h,sentNotes[k],0);sentNotes[k]=(k==2&&open)?46:notes[k];Send(h,sentNotes[k],100);sounding[k]=true;off[k]=now+20;hits++;Interlocked.Increment(ref HitCount);}
+ if(active[k]&&!held[k]){if(tone!=null&&k==0)tone();if(sounding[k])Send(h,sentNotes[k],0);sentNotes[k]=(k==2&&open)?46:notes[k];Send(h,sentNotes[k],100);sounding[k]=true;off[k]=now+20;hits++;Interlocked.Increment(ref HitCount);KitActivity.Hit(k);}
  held[k]=active[k];
  }
  }
@@ -92,7 +93,7 @@ public static class Bridge {
  while(clock.Elapsed.TotalMilliseconds<nextPoll)Thread.SpinWait(32);
  }else Thread.Sleep(1);
  }
- }finally{if(h!=IntPtr.Zero){for(int k=0;k<8;k++)if(sounding[k])midiOutShortMsg(h,(uint)(0x80|(sentNotes[k]<<8)));midiOutClose(h);}if(timer)timeEndPeriod(1);if(polls>0)Summary=String.Format("Hits: {0}; average {1:F3} ms; max {2:F3} ms; {3:F1} Hz; gaps over 2 ms: {4:F2}%",hits,sumGap/polls,maxGap,1000.0*polls/sumGap,100.0*overTwo/polls);if(polls>0){double cpu;using(var proc=Process.GetCurrentProcess())cpu=(proc.TotalProcessorTime-cpuStart).TotalMilliseconds/Math.Max(1,clock.Elapsed.TotalMilliseconds)*100;
+ }finally{KitActivity.Disconnect();if(h!=IntPtr.Zero){for(int k=0;k<8;k++)if(sounding[k])midiOutShortMsg(h,(uint)(0x80|(sentNotes[k]<<8)));midiOutClose(h);}if(timer)timeEndPeriod(1);if(polls>0)Summary=String.Format("Hits: {0}; average {1:F3} ms; max {2:F3} ms; {3:F1} Hz; gaps over 2 ms: {4:F2}%",hits,sumGap/polls,maxGap,1000.0*polls/sumGap,100.0*overTwo/polls);if(polls>0){double cpu;using(var proc=Process.GetCurrentProcess())cpu=(proc.TotalProcessorTime-cpuStart).TotalMilliseconds/Math.Max(1,clock.Elapsed.TotalMilliseconds)*100;
  Summary+=String.Format("\nPoll p50: {0}; p99: {1}\nJoystick read avg: {2:F3} ms; p99: {3}; max: {4:F3} ms\nMIDI calls: {5}; avg: {6:F3} ms; p99: {7}; max: {8:F3} ms\nProcess CPU: {9:F1}% of one logical core (approx.)",Percentile(gapHistogram,polls,0.5),Percentile(gapHistogram,polls,0.99),readTicks*1000.0/Stopwatch.Frequency/polls,Percentile(readHistogram,polls,0.99),readMax*1000.0/Stopwatch.Frequency,midiCalls,midiTicks*1000.0/Stopwatch.Frequency/Math.Max(1,midiCalls),Percentile(midiHistogram,midiCalls,0.99),midiMax*1000.0/Stopwatch.Frequency,cpu);}
  if(console)Console.WriteLine(Summary);}
  }
