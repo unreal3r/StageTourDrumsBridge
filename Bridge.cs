@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
 public static class Bridge {
- public const string Version="0.7.0";
+ public const string Version="0.8.0";
  public static volatile bool StopRequested;
  public static long HitCount;
  public static bool BoostPriority;
@@ -15,7 +15,7 @@ public static class Bridge {
  public static string RawState(uint id){Joy j;if(!Read(id,out j))return "Disconnected";return String.Format("buttons=0x{0:X8} axes={1},{2},{3},{4},{5},{6} pov={7}",j.buttons,j.x,j.y,j.z,j.r,j.u,j.v,j.pov);}
  public static uint[] Devices(){var ids=new System.Collections.Generic.List<uint>();for(uint i=0;i<joyGetNumDevs();i++){Joy j;if(Read(i,out j))ids.Add(i);}return ids.ToArray();}
  public static int FindPort(string name){for(uint i=0;i<midiOutGetNumDevs();i++){MidiCaps c;if(midiOutGetDevCaps((UIntPtr)i,out c,(uint)Marshal.SizeOf(typeof(MidiCaps)))==0&&c.name==name)return (int)i;}return -1;}
- public static Thread Start(uint id,string output,bool traditional,bool fast){StopRequested=false;HitCount=0;Summary="";Error="";Thread t=new Thread(delegate(){try{if(BoostPriority)Thread.CurrentThread.Priority=ThreadPriority.AboveNormal;Play(id,output,traditional,fast,false);}catch(Exception ex){Error=ex.Message;}});t.IsBackground=true;t.Start();return t;}
+ public static Thread Start(uint id,string output,bool traditional,bool fast,Action tone=null){StopRequested=false;HitCount=0;Summary="";Error="";Thread t=new Thread(delegate(){try{if(BoostPriority)Thread.CurrentThread.Priority=ThreadPriority.AboveNormal;Play(id,output,traditional,fast,false,tone);}catch(Exception ex){Error=ex.Message;}});t.IsBackground=true;t.Start();return t;}
  public static void Stop(){StopRequested=true;}
 
  [StructLayout(LayoutKind.Sequential)] public struct Joy { public uint size, flags,x,y,z,r,u,v,buttons,number,pov,a,b; }
@@ -31,14 +31,14 @@ public static class Bridge {
  [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint ms);
  static bool Read(uint id,out Joy j){j=new Joy();j.size=(uint)Marshal.SizeOf(typeof(Joy));j.flags=255;return joyGetPosEx(id,ref j)==0;}
  static bool Down(uint bits,int button){return (bits & (1u<<(button-1)))!=0;}
- static void Send(IntPtr h,int note,int velocity){long start=Stopwatch.GetTimestamp();uint rc=midiOutShortMsg(h,(uint)((velocity==0?0x80:0x90)|(note<<8)|(velocity<<16)));long elapsed=Stopwatch.GetTimestamp()-start;midiCalls++;midiTicks+=elapsed;if(elapsed>midiMax)midiMax=elapsed;midiHistogram[Bin(elapsed*1000.0/Stopwatch.Frequency)]++;if(rc!=0)throw new Exception("MIDI error "+rc);}
+ static void Send(IntPtr h,int note,int velocity){if(h==IntPtr.Zero)return;long start=Stopwatch.GetTimestamp();uint rc=midiOutShortMsg(h,(uint)((velocity==0?0x80:0x90)|(note<<8)|(velocity<<16)));long elapsed=Stopwatch.GetTimestamp()-start;midiCalls++;midiTicks+=elapsed;if(elapsed>midiMax)midiMax=elapsed;midiHistogram[Bin(elapsed*1000.0/Stopwatch.Frequency)]++;if(rc!=0)throw new Exception("MIDI error "+rc);}
  static int Bin(double ms){return (int)Math.Min(2000,Math.Max(0,Math.Ceiling(ms*100)));}
  static string Percentile(long[] bins,long count,double fraction){if(count==0)return "n/a";long limit=(long)Math.Ceiling(count*fraction),sum=0;for(int i=0;i<bins.Length;i++){sum+=bins[i];if(sum>=limit)return i==2000?">=19.99 ms":(i/100.0).ToString("F2")+" ms";}return "n/a";}
- public static void Play(uint id,string output,bool traditional,bool fast,bool console){
+ public static void Play(uint id,string output,bool traditional,bool fast,bool console,Action tone=null){
  int port=FindPort(output);
- if(port<0)throw new Exception("MIDI port unavailable: "+output);
+ if(tone==null&&port<0)throw new Exception("MIDI port unavailable: "+output);
  IntPtr h=IntPtr.Zero;
- if(midiOutOpen(out h,(uint)port,UIntPtr.Zero,UIntPtr.Zero,0)!=0)throw new Exception("MIDI open failed");
+ if(tone==null&&midiOutOpen(out h,(uint)port,UIntPtr.Zero,UIntPtr.Zero,0)!=0)throw new Exception("MIDI open failed");
  bool diagnostic=false;
  midiCalls=midiTicks=midiMax=0;Array.Clear(midiHistogram,0,midiHistogram.Length);
  long[] gapHistogram=new long[2001];long[] readHistogram=new long[2001];long readTicks=0,readMax=0;
@@ -80,7 +80,7 @@ public static class Bridge {
  for(int k=0;k<3;k++){active[2+k]=Down(j.buttons,colors[k])&&Down(j.buttons,6);active[5+k]=Down(j.buttons,colors[k])&&Down(j.buttons,10);}
  for(int k=0;k<8;k++){
  if(sounding[k]&&now>=off[k]){Send(h,sentNotes[k],0);sounding[k]=false;}
- if(active[k]&&!held[k]){if(sounding[k])Send(h,sentNotes[k],0);sentNotes[k]=(k==2&&open)?46:notes[k];Send(h,sentNotes[k],100);sounding[k]=true;off[k]=now+20;hits++;Interlocked.Increment(ref HitCount);}
+ if(active[k]&&!held[k]){if(tone!=null&&k==0)tone();if(sounding[k])Send(h,sentNotes[k],0);sentNotes[k]=(k==2&&open)?46:notes[k];Send(h,sentNotes[k],100);sounding[k]=true;off[k]=now+20;hits++;Interlocked.Increment(ref HitCount);}
  held[k]=active[k];
  }
  }
