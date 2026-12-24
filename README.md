@@ -2,7 +2,7 @@
 
 A low-latency Windows MIDI bridge for the Stage Tour drum kit, designed for Superior Drummer 3 and other MIDI-compatible drum instruments.
 
-**Current desktop version: 0.5.2 (experimental)**
+**Current desktop version: 0.6.0 (experimental)**
 
 Play your kit without Joystick Gremlin, vJoy, MJoy or loopMIDI running in the background. The bridge reads the physical controller in PC 2 mode and sends MIDI through Windows MIDI Services. A loopMIDI fallback is still available.
 
@@ -107,6 +107,12 @@ Measured on the original test PC with the full kit:
 | Gaps over 2 ms | Not recorded | 0.00% |
 
 Fast-mode native MIDI session: 132 registered hits. These are software polling measurements, not end-to-end audio latency, hardware report rate or proof of zero missed strikes. Fast polling may occupy most of one logical CPU core. Actual responsiveness also depends on the audio driver, buffer, headphones or speakers.
+
+## Latency analysis (0.6.0)
+
+The production MIDI backend remains the hardware-tested WinMM joystick engine at 1 kHz by default. Stop playback to see polling p50/p99, joystick read duration, MIDI API call duration and approximate process CPU usage (100% equals one logical core). These are host-side measurements, not pad-to-speaker latency. Optional above-normal input thread priority can be compared against the normal setting; it is off by default.
+
+For raw HID investigation, stop playback, disconnect unrelated game controllers, then select Capture HID. This event-driven Windows Raw Input diagnostic records joystick/gamepad/multi-axis HID reports and host arrival times to a local CSV. Use Mark test to label soft, medium and hard snare hits, individual pads, cymbals and pedals, then Stop HID. The log shows the saved CSV location. Reports from other matching controllers may be included; review before sharing. Capture is diagnostic only and does not send MIDI. Arrival gaps include Windows message dispatch and logging overhead and are not USB bus timestamps. Report formats and velocity fields must be validated before enabling a new playback backend.
 
 ## Updating
 
