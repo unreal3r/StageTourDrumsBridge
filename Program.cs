@@ -13,7 +13,7 @@ public static class Program {
  if(args.Length==2&&args[0]=="--cleanup-update")DesktopUpdater.Cleanup(args[1]);
  if(Array.IndexOf(args,"--console")>=0){Bridge.Run();return;}
  using var instance=new Mutex(false,@"Local\StageTourDrumsBridge.Desktop");bool owns=false;try{try{owns=instance.WaitOne(0);}catch(AbandonedMutexException){owns=true;}if(!owns){MessageBox.Show("Stage Tour Drums Bridge is already running.","Stage Tour Drums Bridge");return;}
- Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);Application.Run(new BridgeWindow());}finally{if(owns)instance.ReleaseMutex();}
+ Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);Application.Run(new BridgeWindow());}finally{if(owns)instance.ReleaseMutex();}
  }
 }
 public sealed class BridgeWindow:Form {
@@ -42,6 +42,7 @@ public sealed class BridgeWindow:Form {
  readonly string settings=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"StageTourDrumsBridge","settings.txt");
  Thread worker; bool detecting,diagnosing; DateTime deadline; Dictionary<uint,uint> baseline=new Dictionary<uint,uint>(); string prior="";
  public BridgeWindow(){
+ SuspendLayout();AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
  Text="Stage Tour Drums Bridge "+Bridge.Version; ClientSize=new Size(690,700);MinimumSize=new Size(650,520);Font=new Font("Segoe UI",10); 
  panel.Dock=DockStyle.Fill;panel.FlowDirection=FlowDirection.TopDown;panel.WrapContents=false;panel.AutoScroll=true;panel.Padding=new Padding(16);Controls.Add(panel);
  var heading=new Label();heading.Text="Stage Tour Drums Bridge";heading.Font=new Font("Segoe UI",19,FontStyle.Bold);heading.AutoSize=true;panel.Controls.Add(heading);
@@ -69,7 +70,7 @@ public sealed class BridgeWindow:Form {
  profilePicker.SelectedIndexChanged+=(s,e)=>{UpdateProfileButtons();SaveSettings();};editProfile.Click+=(s,e)=>EditProfile(false);newProfile.Click+=(s,e)=>EditProfile(true);deleteProfile.Click+=(s,e)=>DeleteProfile();UpdateProfileButtons();
  hid.Click+=(s,e)=>ToggleCapture();mark.Click+=(s,e)=>{if(capture!=null){string label=Microsoft.VisualBasic.Interaction.InputBox("Label the next test (e.g. soft snare)","HID test marker","");if(!String.IsNullOrWhiteSpace(label)){capture.Mark(label.Replace("\r"," ").Replace("\n"," "));AppendLog("Marker: "+label);}}};copy.Click+=(s,e)=>{if(log.TextLength>0)Clipboard.SetText(log.Text);};
  detect.Click+=(s,e)=>{if(directHid.Checked)StartPlaying();else BeginDetect();};refresh.Click+=(s,e)=>{RefreshDevices();if(testMode.Checked)RefreshAudioDevices();};play.Click+=(s,e)=>StartPlaying();stop.Click+=(s,e)=>{requested=false;detecting=diagnosing=false;if(hidPlayback!=null)EndHidPlayback();Bridge.Stop();if(worker==null){status.Text="Stopped";SetBusy(false);}};raw.Click+=(s,e)=>{if(devices.SelectedItem==null)return;detecting=false;diagnosing=true;prior="";status.Text="Raw joystick diagnostics: compare soft and hard hits.";};update.Click+=(s,e)=>UpdateApp();
- tick.Interval=15;tick.Tick+=(s,e)=>OnTick();tick.Start();FormClosing+=(s,e)=>{closing=true;requested=false;EndCapture();EndHidPlayback();Bridge.Stop();if(worker!=null)worker.Join(1000);EndTone();SaveSettings();};Shown+=(s,e)=>{FitContent();if(auto.Checked){if(directHid.Checked)StartPlaying();else BeginDetect();}};
+ tick.Interval=15;tick.Tick+=(s,e)=>OnTick();tick.Start();FormClosing+=(s,e)=>{closing=true;requested=false;EndCapture();EndHidPlayback();Bridge.Stop();if(worker!=null)worker.Join(1000);EndTone();SaveSettings();};ResumeLayout(true);DpiChanged+=(s,e)=>{BeginInvoke(new Action(FitContent));};Shown+=(s,e)=>{FitContent();if(auto.Checked){if(directHid.Checked)StartPlaying();else BeginDetect();}};
  }
  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
  protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);int enabled=1;try{if(DwmSetWindowAttribute(Handle,20,ref enabled,4)!=0)DwmSetWindowAttribute(Handle,19,ref enabled,4);}catch(DllNotFoundException){}catch(EntryPointNotFoundException){}}
@@ -123,19 +124,20 @@ public sealed class BridgeWindow:Form {
  catch(Exception ex){status.Text=ex.Message;}
  }
  void EndCapture(){if(capture==null)return;string path=capture.FilePath;capture.Dispose();capture=null;hid.Text="Capture HID";mark.Enabled=false;SetBusy(false);status.Text="HID capture saved.";AppendLog("Saved: "+path);}
+ int Dip(int value)=>(int)Math.Round(value*DeviceDpi/96.0);
  void FitContent(){
  if(!IsHandleCreated||WindowState!=FormWindowState.Normal)return;
  panel.AutoScrollPosition=Point.Empty;panel.PerformLayout();
  var work=Screen.FromControl(this).WorkingArea;
  int chrome=Height-ClientSize.Height;
  int available=Math.Max(1,work.Height-chrome);
- if(testMode.Checked){log.Height=210;testPanel.PerformLayout();panel.PerformLayout();}
+ if(testMode.Checked){log.Height=Dip(210);testPanel.PerformLayout();panel.PerformLayout();}
  int preferredHeight=panel.Padding.Vertical;
  foreach(Control child in panel.Controls)if(child.Visible)preferredHeight+=child.Height+child.Margin.Vertical;
- if(testMode.Checked&&preferredHeight+8>available){int reduction=Math.Min(log.Height-90,preferredHeight+8-available);if(reduction>0){log.Height-=reduction;testPanel.PerformLayout();panel.PerformLayout();preferredHeight=panel.Padding.Vertical;foreach(Control child in panel.Controls)if(child.Visible)preferredHeight+=child.Height+child.Margin.Vertical;}}
- int desired=Math.Min(available,Math.Max(1,preferredHeight+8));
+ if(testMode.Checked&&preferredHeight+Dip(8)>available){int reduction=Math.Min(log.Height-Dip(90),preferredHeight+Dip(8)-available);if(reduction>0){log.Height-=reduction;testPanel.PerformLayout();panel.PerformLayout();preferredHeight=panel.Padding.Vertical;foreach(Control child in panel.Controls)if(child.Visible)preferredHeight+=child.Height+child.Margin.Vertical;}}
+ int desired=Math.Min(available,Math.Max(1,preferredHeight+Dip(8)));
  panel.AutoScroll=true;
- ClientSize=new Size(Math.Max(ClientSize.Width,690),desired);
+ ClientSize=new Size(Math.Min(Math.Max(ClientSize.Width,Dip(690)),Math.Max(1,work.Width-(Width-ClientSize.Width))),desired);
  if(Bottom>work.Bottom)Top=Math.Max(work.Top,work.Bottom-Height);
  if(Top<work.Top)Top=work.Top;
  panel.PerformLayout();
