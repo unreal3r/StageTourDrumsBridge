@@ -5,7 +5,8 @@
     <UseWindowsForms>true</UseWindowsForms>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AssemblyName>StageTourDrumsBridge</AssemblyName>
-    <Version>0.12.4</Version>
+    <Version>0.13.0</Version>
     <Nullable>disable</Nullable>
   </PropertyGroup>
+  <ItemGroup><Compile Remove="tests/**/*.cs" /></ItemGroup>
 </Project>
