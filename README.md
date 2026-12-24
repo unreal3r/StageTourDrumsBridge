@@ -2,7 +2,7 @@
 
 A low-latency Windows MIDI bridge for the Stage Tour drum kit, designed for Superior Drummer 3 and other MIDI-compatible drum instruments.
 
-**Current desktop version: 0.14.0 (experimental)**
+**Current desktop version: 0.14.1 (experimental)**
 
 Play your kit without Joystick Gremlin, vJoy, MJoy or loopMIDI running in the background. The bridge reads the physical controller in PC 2 mode and sends MIDI through Windows MIDI Services. A loopMIDI fallback is still available.
 
@@ -16,15 +16,15 @@ Play your kit without Joystick Gremlin, vJoy, MJoy or loopMIDI running in the ba
 - Open/closed hi-hat articulation and natural closing behaviour (verified in SD3).
 - Live hit count, session timing statistics and raw joystick diagnostics.
 - In-app executable updates with SHA-256 integrity verification, previous-version backup and automatic restart (introduced in 0.5.2).
-- Self-contained Windows x64 builds via GitHub Actions.
+- Compressed standalone and lightweight Windows x64 builds via GitHub Actions.
 
 ## Download
 
-- [Desktop releases](https://github.com/unreal3r/StageTourDrumsBridge/releases) — download the versioned **StageTourDrumsBridge.exe**, not the source archive or update-channel manifest.
+- [Desktop releases](https://github.com/unreal3r/StageTourDrumsBridge/releases) — choose **StageTourDrumsBridge.exe** (compressed standalone) or **StageTourDrumsBridge-Lightweight.zip** (extract the executable, requires .NET 8 Desktop Runtime x64). The raw Lightweight.exe asset is for the updater; if downloading it manually, rename it to StageTourDrumsBridge.exe.
 - [Windows build artifacts](https://github.com/unreal3r/StageTourDrumsBridge/actions) — alternative for testing development builds.
 - [Ready-to-play Superior Drummer 3 project](presets/SD3/Stage%20Tour%20Drum%20Kit.sd3p)
 
-The executable is unsigned and experimental. Only download it from this repository. No separate .NET runtime is required for the self-contained x64 build.
+The executables are unsigned and experimental. Only download them from this repository. The standalone build needs no separate runtime. The lightweight build requires the [Microsoft .NET 8 Desktop Runtime x64](https://dotnet.microsoft.com/en-us/download/dotnet/8.0), not just the base runtime. Both editions share the same local settings and profiles.
 
 ## Requirements
 
@@ -77,6 +77,10 @@ Use Stop to finish a session and view polling statistics. If the kit is not dete
 The included project uses SD3's default MIDI mapping with the additional low tom configured. A custom MIDI mapping preset is not required for this setup. Users need their own licensed Superior Drummer 3 and core sound library; no sample libraries are distributed here.
 
 See the [SD3 setup guide](presets/SD3/README.md) for additional mapping details.
+
+## Distribution editions (0.14.1)
+
+Both editions are built from the same source, with one decoder regression test run per workflow. The standalone executable bundles the compressed runtime; the lightweight executable uses an installed .NET 8 Desktop Runtime. The window title identifies the edition. The update manifest retains the original sha256 field for backward compatibility and adds lightweightSha256. Updates stay on the installed edition. Existing installations update to compressed standalone automatically. To switch editions, exit the bridge completely using tray Exit, download and extract the desired edition, replace the executable at its existing path (keep a backup), and launch. The filename must remain StageTourDrumsBridge.exe so startup registration and the updater continue to work. Build output logs actual executable sizes. Both editions still require the same MIDI setup. No latency or decoder changes.
 
 ## System tray and Windows startup (0.14.0)
 
