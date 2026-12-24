@@ -95,7 +95,7 @@ internal sealed class WasapiTone : ITestTone {
  readonly AutoResetEvent audioEvent=new AutoResetEvent(false);
  readonly ManualResetEvent stopEvent=new ManualResetEvent(false),ready=new ManualResetEvent(false);
  readonly Thread worker;
- readonly string endpoint;readonly int mode,volume;
+ readonly string endpoint;readonly int mode,volume,queuePeriods;readonly bool stereo,raw;
  volatile string error;
  int pending,busy,played,skipped,disposed;
  long triggerTicks;
@@ -103,8 +103,8 @@ internal sealed class WasapiTone : ITestTone {
  public int Played=>Volatile.Read(ref played);
  public int Skipped=>Volatile.Read(ref skipped);
  public string Details{get;private set;}="";
- internal WasapiTone(string endpoint,int mode,int volume){
-  this.endpoint=endpoint;this.mode=mode;this.volume=volume;
+ internal WasapiTone(string endpoint,int mode,int volume,int queuePeriods=1,bool stereo=false,bool raw=false){
+  this.endpoint=endpoint;this.mode=mode;this.volume=volume;this.queuePeriods=queuePeriods;this.stereo=stereo;this.raw=raw;
   worker=new Thread(Run){IsBackground=true,Name="WASAPI test renderer"};worker.SetApartmentState(ApartmentState.MTA);worker.Start();
   if(!ready.WaitOne(8000)){Dispose();throw new Exception("WASAPI initialization timed out.");}
   if(error!=null){string message=error;Dispose();throw new Exception(message);}
@@ -119,19 +119,29 @@ internal sealed class WasapiTone : ITestTone {
   IEnum en=null;IDevice device=null;IClient client=null;IRender render=null;IClock audioClock=null;ulong clockFrequency=0;IntPtr format=IntPtr.Zero,mmcss=IntPtr.Zero;bool started=false;
   var callbackGap=new TimingStats();var renderWait=new TimingStats();var submitWait=new TimingStats();var queued=new TimingStats();var clockAge=new TimingStats();
   var session=Stopwatch.StartNew();TimeSpan cpuStart;using(var proc=Process.GetCurrentProcess())cpuStart=proc.TotalProcessorTime;
-  long lastCallback=0;uint actualPeriod=0;int clockSamples=0;ulong lastPosition=0,lastQpc=0;string extra="";
+  long lastCallback=0;uint actualPeriod=0;long emptyPadding=0,shortPadding=0,callbacks=0;uint targetFrames=0;int clockSamples=0;ulong lastPosition=0,lastQpc=0;string extra="";
   try{
    en=(IEnum)new Enumerator();
    if(endpoint==null)Check(en.GetDefaultAudioEndpoint(0,0,out device),"Default endpoint");else Check(en.GetDevice(endpoint,out device),"Selected endpoint");
    Guid iid=typeof(IClient).GUID;Check(device.Activate(ref iid,23,IntPtr.Zero,out object obj),"Activate IAudioClient3");client=(IClient)obj;
+   if(mode==4&&raw){
+    IntPtr properties=Marshal.AllocHGlobal(16);
+    try{Marshal.WriteInt32(properties,0,16);Marshal.WriteInt32(properties,4,0);Marshal.WriteInt32(properties,8,0);Marshal.WriteInt32(properties,12,1);Check(client.SetClientProperties(properties),"Request RAW audio (not supported on every endpoint)");}finally{Marshal.FreeHGlobal(properties);}
+   }
    Check(client.GetMixFormat(out format),"Mix format");
+   if(mode==4&&stereo){
+    int sampleRate=Marshal.ReadInt32(format,4);
+    Marshal.FreeCoTaskMem(format);format=IntPtr.Zero;format=Marshal.AllocCoTaskMem(18);
+    Marshal.WriteInt16(format,0,3);Marshal.WriteInt16(format,2,2);Marshal.WriteInt32(format,4,sampleRate);Marshal.WriteInt32(format,8,sampleRate*8);Marshal.WriteInt16(format,12,8);Marshal.WriteInt16(format,14,32);Marshal.WriteInt16(format,16,0);
+   }
    int channels=Marshal.ReadInt16(format,2),rate=Marshal.ReadInt32(format,4),align=Marshal.ReadInt16(format,12),bits=Marshal.ReadInt16(format,14);
    int tag=(ushort)Marshal.ReadInt16(format);if(tag==0xfffe){tag=Marshal.ReadInt32(format,24);}
    if(channels<1||channels>32||rate<8000||rate>384000||align!=channels*(bits/8)||!((tag==3&&bits==32)||(tag==1&&(bits==16||bits==24||bits==32))))throw new Exception("Unsupported endpoint mix format.");
    const uint flags=0x00040000; // EVENTCALLBACK
    Check(client.GetDevicePeriod(out long normal,out long minimum),"Get device period");
    uint period=0;
-   if(mode==2){Check(client.GetSharedModeEnginePeriod(format,out uint standard,out uint fundamental,out uint min,out uint max),"Get shared periods");period=min;Check(client.InitializeSharedAudioStream(flags,period,format,IntPtr.Zero),"Initialize low-latency shared");}
+   if(mode==4&&stereo){Check(client.Initialize(0,flags|0x80000000u|0x08000000u,0,0,format,IntPtr.Zero),"Initialize stereo shared with format conversion");}
+   else if(mode==2||mode==4){Check(client.GetSharedModeEnginePeriod(format,out uint standard,out uint fundamental,out uint min,out uint max),"Get shared periods");period=min;Check(client.InitializeSharedAudioStream(flags,period,format,IntPtr.Zero),"Initialize low-latency shared");}
    else if(mode==3){
     Check(client.IsFormatSupported(1,format,IntPtr.Zero),"Exclusive format support");
     int hr=client.Initialize(1,flags,minimum,minimum,format,IntPtr.Zero);
@@ -142,18 +152,21 @@ internal sealed class WasapiTone : ITestTone {
    Check(client.SetEventHandle(audioEvent.SafeWaitHandle.DangerousGetHandle()),"Set audio event");
    iid=typeof(IRender).GUID;Check(client.GetService(ref iid,out obj),"Get render client");render=(IRender)obj;
    Check(client.GetStreamLatency(out long latency),"Get reported stream latency");
-   Details=FormattableString.Invariant($"WASAPI {(mode==3?"exclusive":mode==2?"low-latency shared":"shared")}; {rate} Hz, {channels} channels, {bits} bit; buffer {bufferFrames} frames ({bufferFrames*1000.0/rate:F2} ms); requested engine period {(period==0?"default/device":(period*1000.0/rate).ToString("F2")+" ms")}; reported stream latency {latency/10000.0:F2} ms");
+   Details=FormattableString.Invariant($"WASAPI {(mode==3?"exclusive":mode==4?"optimised shared":mode==2?"low-latency shared":"shared")}; {rate} Hz, {channels} channels, {bits} bit; buffer {bufferFrames} frames ({bufferFrames*1000.0/rate:F2} ms); requested engine period {(period==0?"default/device":(period*1000.0/rate).ToString("F2")+" ms")}; reported stream latency {latency/10000.0:F2} ms");
    if(mode!=3){IntPtr activeFormat=IntPtr.Zero;try{int hr=client.GetCurrentSharedModeEnginePeriod(out activeFormat,out actualPeriod);if(hr<0)extra+="; actual period unavailable (0x"+unchecked((uint)hr).ToString("X8")+")";else{int activeRate=activeFormat==IntPtr.Zero?rate:Marshal.ReadInt32(activeFormat,4);extra+=FormattableString.Invariant($"; actual engine period {actualPeriod} frames ({actualPeriod*1000.0/activeRate:F3} ms)");}}finally{if(activeFormat!=IntPtr.Zero)Marshal.FreeCoTaskMem(activeFormat);}}
    else extra+="; exclusive buffer period (nominal): "+(bufferFrames*1000.0/rate).ToString("F3",System.Globalization.CultureInfo.InvariantCulture)+" ms";
    iid=typeof(IClock).GUID;if(client.GetService(ref iid,out obj)>=0){audioClock=(IClock)obj;if(audioClock.GetFrequency(out clockFrequency)<0)clockFrequency=0;}
    extra+=FormattableString.Invariant($"; device default/minimum period {normal/10000.0:F3}/{minimum/10000.0:F3} ms; audio clock frequency {clockFrequency} units/s");Details+=extra;
+   uint schedulingFrames=actualPeriod!=0?actualPeriod:(uint)Math.Max(1,Math.Round(rate*normal/10000000.0));
+   targetFrames=mode==4?Math.Min(bufferFrames,(uint)Math.Min(uint.MaxValue,(ulong)schedulingFrames*(uint)Math.Clamp(queuePeriods,1,4))):bufferFrames;
+   if(mode==4)Details+=FormattableString.Invariant($"; RAW requested {raw}; stereo conversion {stereo}; target queue {targetFrames} frames ({targetFrames*1000.0/rate:F3} ms), {queuePeriods} period(s)");
    int length=(int)Math.Round(rate*0.04);byte[] tone=new byte[length*align];byte[] block=new byte[checked((int)bufferFrames*align)];
    for(int i=0;i<length;i++){
     double env=Math.Min(1,Math.Min(i/(rate*0.0005),(length-1-i)/(rate*0.005)));
     double v=Math.Sin(2*Math.PI*2400*i/rate)*env*Math.Clamp(volume,1,50)/100.0;
     for(int c=0;c<channels;c++){int p=i*align+c*(bits/8);if(tag==3){int x=BitConverter.SingleToInt32Bits((float)v);for(int b=0;b<4;b++)tone[p+b]=(byte)(x>>(8*b));}else{long x=(long)(v*(bits==16?32767:bits==24?8388607:2147483647));for(int b=0;b<bits/8;b++)tone[p+b]=(byte)(x>>(8*b));}}
    }
-   Check(render.GetBuffer(bufferFrames,out IntPtr ptr),"Prime buffer");Check(render.ReleaseBuffer(bufferFrames,2),"Prime silence");
+   Check(render.GetBuffer(targetFrames,out IntPtr ptr),"Prime buffer");Check(render.ReleaseBuffer(targetFrames,2),"Prime silence");
    mmcss=AvSetMmThreadCharacteristics("Pro Audio",out _);
    Check(client.Start(),"Start audio");started=true;ready.Set();
    int cursor=length;
@@ -162,7 +175,7 @@ internal sealed class WasapiTone : ITestTone {
     int signaled=WaitHandle.WaitAny(handles,2000);if(signaled==0)break;if(signaled==WaitHandle.WaitTimeout)throw new Exception("WASAPI render event timed out.");
     long callback=Stopwatch.GetTimestamp();if(lastCallback!=0)callbackGap.Add(TimingStats.Ms(callback-lastCallback));lastCallback=callback;
     uint frames=bufferFrames,padding=0;
-    if(mode!=3){Check(client.GetCurrentPadding(out padding),"Get padding");frames=bufferFrames-padding;}
+    if(mode!=3){Check(client.GetCurrentPadding(out padding),"Get padding");frames=bufferFrames-padding;if(mode==4){callbacks++;if(padding==0)emptyPadding++;if(padding<schedulingFrames)shortPadding++;frames=padding>=targetFrames?0:Math.Min(frames,targetFrames-padding);}}
     if(frames==0)continue;
     bool onset=Interlocked.Exchange(ref pending,0)!=0;long trigger=0;if(onset){cursor=0;trigger=Interlocked.Read(ref triggerTicks);renderWait.Add(TimingStats.Ms(Stopwatch.GetTimestamp()-trigger));if(mode!=3)queued.Add(padding*1000.0/rate);if(audioClock!=null&&clockFrequency!=0&&audioClock.GetPosition(out ulong pos,out ulong qpc)>=0){clockSamples++;lastPosition=pos;lastQpc=qpc;double age=TimingStats.Ms(Stopwatch.GetTimestamp())-qpc/10000.0;clockAge.Add(age);}}
     Check(render.GetBuffer(frames,out ptr),"Get render buffer");
@@ -179,7 +192,7 @@ internal sealed class WasapiTone : ITestTone {
    if(format!=IntPtr.Zero)Marshal.FreeCoTaskMem(format);
    Release(audioClock);Release(render);Release(client);Release(device);Release(en);
    double cpu;using(var proc=Process.GetCurrentProcess())cpu=(proc.TotalProcessorTime-cpuStart).TotalMilliseconds/Math.Max(1,session.Elapsed.TotalMilliseconds)*100;
-   Diagnostics=string.Join(Environment.NewLine,new[]{Details,callbackGap.Report("Render event interval"),renderWait.Report("Trigger to render selection"),submitWait.Report("Trigger to first tone submission"),queued.Report("Shared padding before tone (exclusive n/a)"),clockAge.Report("Audio clock QPC sample age"),FormattableString.Invariant($"Clock samples {clockSamples}; last position {lastPosition} units; last QPC {lastQpc} (100 ns); process CPU {cpu:F1}% of one logical core"),"Render error: "+(error??"none")});ready.Set();
+   Diagnostics=string.Join(Environment.NewLine,new[]{Details,callbackGap.Report("Render event interval"),renderWait.Report("Trigger to render selection"),submitWait.Report("Trigger to first tone submission"),queued.Report("Shared padding before tone (exclusive n/a)"),clockAge.Report("Audio clock QPC sample age"),FormattableString.Invariant($"Clock samples {clockSamples}; last position {lastPosition} units; last QPC {lastQpc} (100 ns); process CPU {cpu:F1}% of one logical core"),FormattableString.Invariant($"Optimised queue observations: callbacks {callbacks}; empty padding {emptyPadding}; padding below one period {shortPadding} (risk indicators, not confirmed underruns)"),"Render error: "+(error??"none")});ready.Set();
   }
  }
  public void Dispose(){
