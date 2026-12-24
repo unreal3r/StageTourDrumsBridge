@@ -28,7 +28,7 @@ public static class Bridge {
  static bool Down(uint bits,int button){return (bits & (1u<<(button-1)))!=0;}
  static void Send(IntPtr h,int note,int velocity){uint rc=midiOutShortMsg(h,(uint)((velocity==0?0x80:0x90)|(note<<8)|(velocity<<16)));if(rc!=0)throw new Exception("MIDI error "+rc);}
  public static void Run(){
- Console.WriteLine("Stage Tour Drums Bridge v0.2 experimental");
+ Console.WriteLine("Stage Tour Drums Bridge v0.3 experimental");
  int port=-1;
  for(uint i=0;i<midiOutGetNumDevs();i++){MidiCaps c;if(midiOutGetDevCaps((UIntPtr)i,out c,(uint)Marshal.SizeOf(typeof(MidiCaps)))==0){Console.WriteLine("MIDI "+i+": "+c.name);if(c.name=="Stage Tour Drums")port=(int)i;}}
  Console.WriteLine("Connected joystick IDs:");
@@ -39,7 +39,14 @@ public static class Bridge {
  bool diagnostic=String.Equals(Console.ReadLine(),"D",StringComparison.OrdinalIgnoreCase);
  IntPtr h=IntPtr.Zero;
  if(!diagnostic){if(port<0)throw new Exception("Create Stage Tour Drums in loopMIDI first");if(midiOutOpen(out h,(uint)port,UIntPtr.Zero,UIntPtr.Zero,0)!=0)throw new Exception("MIDI open failed");}
+ Console.WriteLine("Hi-hat: pedal pressed opens by default. Type T for traditional polarity, or Enter for opener.");
+ bool traditional=String.Equals(Console.ReadLine(),"T",StringComparison.OrdinalIgnoreCase);
  int[] notes={38,36,42,49,51,48,43,41};
+ int[] sentNotes=new int[8];
+ bool[] active=new bool[8];
+ bool wasOpen=false;
+ long hits=0,polls=0;
+ double lastPoll=0,maxGap=0,sumGap=0;
  bool[] held=new bool[8];bool[] sounding=new bool[8];double[] off=new double[8]; 
  int[] colors={4,3,1}; 
  bool timer=timeBeginPeriod(1)==0;var clock=Stopwatch.StartNew();
@@ -49,7 +56,9 @@ public static class Bridge {
  previous=initial.buttons;
  held[0]=Down(previous,2);held[1]=Down(previous,5);
  for(int k=0;k<3;k++){held[2+k]=Down(previous,colors[k])&&Down(previous,6);held[5+k]=Down(previous,colors[k])&&Down(previous,10);}
- Console.WriteLine("Ready. Esc stops. Release all pads before playing.");
+ wasOpen=Down(previous,9)!=traditional;
+ Console.WriteLine("Ready. Esc stops. Release all pads before playing. Live hit logging disabled in MIDI mode.");
+ lastPoll=clock.Elapsed.TotalMilliseconds;
  while(true){
  if(Console.KeyAvailable&&Console.ReadKey(true).Key==ConsoleKey.Escape)break;
  Joy j;if(!Read(id,out j))throw new Exception("Joystick disconnected");
@@ -58,17 +67,24 @@ public static class Bridge {
  string state=String.Format("buttons=0x{0:X8} axes={1},{2},{3},{4},{5},{6} pov={7}",j.buttons,j.x,j.y,j.z,j.r,j.u,j.v,j.pov);
  if(state!=prior){Console.WriteLine("{0:F2} {1}",now,state);prior=state;}
  }else{
- bool[] active=new bool[8];active[0]=Down(j.buttons,2);active[1]=Down(j.buttons,5);
+ double gap=now-lastPoll;lastPoll=now;polls++;sumGap+=gap;if(gap>maxGap)maxGap=gap;
+ bool open=Down(j.buttons,9)!=traditional;
+ if(wasOpen&&!open){
+ if(sounding[2]){Send(h,sentNotes[2],0);sounding[2]=false;}
+ Send(h,44,100);Send(h,44,0);
+ }
+ wasOpen=open;
+ active[0]=Down(j.buttons,2);active[1]=Down(j.buttons,5);
  for(int k=0;k<3;k++){active[2+k]=Down(j.buttons,colors[k])&&Down(j.buttons,6);active[5+k]=Down(j.buttons,colors[k])&&Down(j.buttons,10);}
  for(int k=0;k<8;k++){
- if(sounding[k]&&now>=off[k]){Send(h,notes[k],0);sounding[k]=false;}
- if(active[k]&&!held[k]){if(sounding[k])Send(h,notes[k],0);Send(h,notes[k],100);sounding[k]=true;off[k]=now+20;Console.WriteLine("{0:F2} note {1}",now,notes[k]);}
+ if(sounding[k]&&now>=off[k]){Send(h,sentNotes[k],0);sounding[k]=false;}
+ if(active[k]&&!held[k]){if(sounding[k])Send(h,sentNotes[k],0);sentNotes[k]=(k==2&&open)?46:notes[k];Send(h,sentNotes[k],100);sounding[k]=true;off[k]=now+20;hits++;}
  held[k]=active[k];
  }
  }
  previous=j.buttons;Thread.Sleep(1);
  }
- }finally{if(h!=IntPtr.Zero){for(int k=0;k<8;k++)if(sounding[k])midiOutShortMsg(h,(uint)(0x80|(notes[k]<<8)));midiOutClose(h);}if(timer)timeEndPeriod(1);}
+ }finally{if(h!=IntPtr.Zero){for(int k=0;k<8;k++)if(sounding[k])midiOutShortMsg(h,(uint)(0x80|(sentNotes[k]<<8)));midiOutClose(h);}if(timer)timeEndPeriod(1);if(polls>0)Console.WriteLine("Hits: {0}; average poll gap: {1:F3} ms; max: {2:F3} ms",hits,sumGap/polls,maxGap);}
  }
 }
 '@
