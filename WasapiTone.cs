@@ -8,6 +8,7 @@ internal interface ITestTone : IDisposable {
  int Played {get;}
  int Skipped {get;}
  string Details {get;}
+ string Diagnostics {get;}
  void Hit();
 }
 
@@ -66,6 +67,12 @@ internal sealed class WasapiTone : ITestTone {
   [PreserveSig] int GetBuffer(uint frames,out IntPtr data);
   [PreserveSig] int ReleaseBuffer(uint frames,uint flags);
  }
+ [ComImport,Guid("CD63314F-3FBA-4A1B-812C-EF96358728E7"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+ interface IClock {
+  [PreserveSig] int GetFrequency(out ulong frequency);
+  [PreserveSig] int GetPosition(out ulong position,out ulong qpcPosition);
+  [PreserveSig] int GetCharacteristics(out uint characteristics);
+ }
  [DllImport("avrt.dll",CharSet=CharSet.Unicode)] static extern IntPtr AvSetMmThreadCharacteristics(string task,out uint index);
  [DllImport("avrt.dll")] static extern bool AvRevertMmThreadCharacteristics(IntPtr handle);
  internal sealed record Device(string Id,string Name){public override string ToString()=>Name;}
@@ -91,6 +98,8 @@ internal sealed class WasapiTone : ITestTone {
  readonly string endpoint;readonly int mode,volume;
  volatile string error;
  int pending,busy,played,skipped,disposed;
+ long triggerTicks;
+ public string Diagnostics{get;private set;}="Audio diagnostics unavailable until stop.";
  public int Played=>Volatile.Read(ref played);
  public int Skipped=>Volatile.Read(ref skipped);
  public string Details{get;private set;}="";
@@ -104,10 +113,13 @@ internal sealed class WasapiTone : ITestTone {
   if(error!=null)throw new Exception(error);
   if(Volatile.Read(ref disposed)!=0)return;
   if(Interlocked.CompareExchange(ref busy,1,0)!=0){Interlocked.Increment(ref skipped);return;}
-  Volatile.Write(ref pending,1);Interlocked.Increment(ref played);
+  Interlocked.Exchange(ref triggerTicks,Stopwatch.GetTimestamp());Volatile.Write(ref pending,1);Interlocked.Increment(ref played);
  }
  void Run(){
-  IEnum en=null;IDevice device=null;IClient client=null;IRender render=null;IntPtr format=IntPtr.Zero,mmcss=IntPtr.Zero;bool started=false;
+  IEnum en=null;IDevice device=null;IClient client=null;IRender render=null;IClock audioClock=null;ulong clockFrequency=0;IntPtr format=IntPtr.Zero,mmcss=IntPtr.Zero;bool started=false;
+  var callbackGap=new TimingStats();var renderWait=new TimingStats();var submitWait=new TimingStats();var queued=new TimingStats();var clockAge=new TimingStats();
+  var session=Stopwatch.StartNew();TimeSpan cpuStart;using(var proc=Process.GetCurrentProcess())cpuStart=proc.TotalProcessorTime;
+  long lastCallback=0;uint actualPeriod=0;int clockSamples=0;ulong lastPosition=0,lastQpc=0;string extra="";
   try{
    en=(IEnum)new Enumerator();
    if(endpoint==null)Check(en.GetDefaultAudioEndpoint(0,0,out device),"Default endpoint");else Check(en.GetDevice(endpoint,out device),"Selected endpoint");
@@ -131,6 +143,10 @@ internal sealed class WasapiTone : ITestTone {
    iid=typeof(IRender).GUID;Check(client.GetService(ref iid,out obj),"Get render client");render=(IRender)obj;
    Check(client.GetStreamLatency(out long latency),"Get reported stream latency");
    Details=FormattableString.Invariant($"WASAPI {(mode==3?"exclusive":mode==2?"low-latency shared":"shared")}; {rate} Hz, {channels} channels, {bits} bit; buffer {bufferFrames} frames ({bufferFrames*1000.0/rate:F2} ms); requested engine period {(period==0?"default/device":(period*1000.0/rate).ToString("F2")+" ms")}; reported stream latency {latency/10000.0:F2} ms");
+   if(mode!=3){IntPtr activeFormat=IntPtr.Zero;try{int hr=client.GetCurrentSharedModeEnginePeriod(out activeFormat,out actualPeriod);if(hr<0)extra+="; actual period unavailable (0x"+unchecked((uint)hr).ToString("X8")+")";else{int activeRate=activeFormat==IntPtr.Zero?rate:Marshal.ReadInt32(activeFormat,4);extra+=FormattableString.Invariant($"; actual engine period {actualPeriod} frames ({actualPeriod*1000.0/activeRate:F3} ms)");}}finally{if(activeFormat!=IntPtr.Zero)Marshal.FreeCoTaskMem(activeFormat);}}
+   else extra+="; exclusive buffer period (nominal): "+(bufferFrames*1000.0/rate).ToString("F3",System.Globalization.CultureInfo.InvariantCulture)+" ms";
+   iid=typeof(IClock).GUID;if(client.GetService(ref iid,out obj)>=0){audioClock=(IClock)obj;if(audioClock.GetFrequency(out clockFrequency)<0)clockFrequency=0;}
+   extra+=FormattableString.Invariant($"; device default/minimum period {normal/10000.0:F3}/{minimum/10000.0:F3} ms; audio clock frequency {clockFrequency} units/s");Details+=extra;
    int length=(int)Math.Round(rate*0.04);byte[] tone=new byte[length*align];byte[] block=new byte[checked((int)bufferFrames*align)];
    for(int i=0;i<length;i++){
     double env=Math.Min(1,Math.Min(i/(rate*0.0005),(length-1-i)/(rate*0.005)));
@@ -144,14 +160,15 @@ internal sealed class WasapiTone : ITestTone {
    WaitHandle[] handles={stopEvent,audioEvent};
    while(true){
     int signaled=WaitHandle.WaitAny(handles,2000);if(signaled==0)break;if(signaled==WaitHandle.WaitTimeout)throw new Exception("WASAPI render event timed out.");
-    uint frames=bufferFrames;
-    if(mode!=3){Check(client.GetCurrentPadding(out uint padding),"Get padding");frames=bufferFrames-padding;}
+    long callback=Stopwatch.GetTimestamp();if(lastCallback!=0)callbackGap.Add(TimingStats.Ms(callback-lastCallback));lastCallback=callback;
+    uint frames=bufferFrames,padding=0;
+    if(mode!=3){Check(client.GetCurrentPadding(out padding),"Get padding");frames=bufferFrames-padding;}
     if(frames==0)continue;
-    if(Interlocked.Exchange(ref pending,0)!=0)cursor=0;
+    bool onset=Interlocked.Exchange(ref pending,0)!=0;long trigger=0;if(onset){cursor=0;trigger=Interlocked.Read(ref triggerTicks);renderWait.Add(TimingStats.Ms(Stopwatch.GetTimestamp()-trigger));if(mode!=3)queued.Add(padding*1000.0/rate);if(audioClock!=null&&clockFrequency!=0&&audioClock.GetPosition(out ulong pos,out ulong qpc)>=0){clockSamples++;lastPosition=pos;lastQpc=qpc;double age=TimingStats.Ms(Stopwatch.GetTimestamp())-qpc/10000.0;clockAge.Add(age);}}
     Check(render.GetBuffer(frames,out ptr),"Get render buffer");
     if(cursor>=length)Check(render.ReleaseBuffer(frames,2),"Render silence");
     else{
-     int take=Math.Min((int)frames,length-cursor);Array.Clear(block,0,(int)frames*align);Buffer.BlockCopy(tone,cursor*align,block,0,take*align);Marshal.Copy(block,0,ptr,(int)frames*align);Check(render.ReleaseBuffer(frames,0),"Render tone");cursor+=take;
+     int take=Math.Min((int)frames,length-cursor);Array.Clear(block,0,(int)frames*align);Buffer.BlockCopy(tone,cursor*align,block,0,take*align);Marshal.Copy(block,0,ptr,(int)frames*align);Check(render.ReleaseBuffer(frames,0),"Render tone");if(onset)submitWait.Add(TimingStats.Ms(Stopwatch.GetTimestamp()-trigger));cursor+=take;
      if(cursor>=length)Volatile.Write(ref busy,0);
     }
    }
@@ -160,7 +177,9 @@ internal sealed class WasapiTone : ITestTone {
    if(started&&client!=null){client.Stop();client.Reset();}
    if(mmcss!=IntPtr.Zero)AvRevertMmThreadCharacteristics(mmcss);
    if(format!=IntPtr.Zero)Marshal.FreeCoTaskMem(format);
-   Release(render);Release(client);Release(device);Release(en);ready.Set();
+   Release(audioClock);Release(render);Release(client);Release(device);Release(en);
+   double cpu;using(var proc=Process.GetCurrentProcess())cpu=(proc.TotalProcessorTime-cpuStart).TotalMilliseconds/Math.Max(1,session.Elapsed.TotalMilliseconds)*100;
+   Diagnostics=string.Join(Environment.NewLine,new[]{Details,callbackGap.Report("Render event interval"),renderWait.Report("Trigger to render selection"),submitWait.Report("Trigger to first tone submission"),queued.Report("Shared padding before tone (exclusive n/a)"),clockAge.Report("Audio clock QPC sample age"),FormattableString.Invariant($"Clock samples {clockSamples}; last position {lastPosition} units; last QPC {lastQpc} (100 ns); process CPU {cpu:F1}% of one logical core"),"Render error: "+(error??"none")});ready.Set();
   }
  }
  public void Dispose(){
