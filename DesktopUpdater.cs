@@ -9,6 +9,12 @@ using System.Windows.Forms;
 
 internal static class DesktopUpdater {
  const string Root="https://github.com/unreal3r/StageTourDrumsBridge/releases/download/";
+#if LIGHTWEIGHT
+ internal const bool Lightweight=true;
+#else
+ internal const bool Lightweight=false;
+#endif
+ internal static string Edition=>Lightweight?"Lightweight":"Standalone";
  static readonly HttpClient Http=new HttpClient { Timeout=TimeSpan.FromMinutes(3) };
  internal static async Task<bool> Check(IWin32Window owner,Action<string> status){
  string exe=Environment.ProcessPath;
@@ -20,12 +26,13 @@ internal static class DesktopUpdater {
  string hash=root.GetProperty("sha256").GetString();
  if(!Version.TryParse(version,out var remote)||!Version.TryParse(Bridge.Version,out var local))throw new Exception("Invalid update version.");
  if(remote<=local){status("Already up to date ("+Bridge.Version+")");return false;}
+ if(Lightweight){if(!root.TryGetProperty("lightweightSha256",out var lightHash))throw new Exception("Lightweight update is not available; your current edition is retained.");hash=lightHash.GetString();}
  if(hash==null||hash.Length!=64)throw new Exception("Invalid update checksum.");
- if(MessageBox.Show(owner,"Install version "+version+" and restart?","Update available",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes){status("Update cancelled");return false;}
+ if(MessageBox.Show(owner,"Install "+Edition+" version "+version+" and restart?","Update available",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes){status("Update cancelled");return false;}
  string staged=exe+".download-"+Guid.NewGuid().ToString("N")+".exe";
  try{
  status("Downloading "+version+"...");
- using(var response=await Http.GetAsync(Root+"desktop-v"+version+"/StageTourDrumsBridge.exe",HttpCompletionOption.ResponseHeadersRead)){
+ using(var response=await Http.GetAsync(Root+"desktop-v"+version+"/"+(Lightweight?"StageTourDrumsBridge-Lightweight.exe":"StageTourDrumsBridge.exe"),HttpCompletionOption.ResponseHeadersRead)){
  response.EnsureSuccessStatusCode();
  using var input=await response.Content.ReadAsStreamAsync();
  using var output=new FileStream(staged,FileMode.CreateNew,FileAccess.Write);
