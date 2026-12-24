@@ -2,7 +2,7 @@
 
 A low-latency Windows MIDI bridge for the Stage Tour drum kit, designed for Superior Drummer 3 and other MIDI-compatible drum instruments.
 
-**Current desktop version: 0.9.0 (experimental)**
+**Current desktop version: 0.9.1 (experimental)**
 
 Play your kit without Joystick Gremlin, vJoy, MJoy or loopMIDI running in the background. The bridge reads the physical controller in PC 2 mode and sends MIDI through Windows MIDI Services. A loopMIDI fallback is still available.
 
@@ -132,7 +132,9 @@ This optional diagnostic generates a 40 ms, 2.4 kHz tone from red snare hits ins
 
 This test includes the hardware, input engine and waveOut audio output path, but excludes SD3 processing and its actual audio backend. It cannot establish SD3's end-to-end latency. The audio stream is opened only for the test session; avoid changing devices while running. If you experience audio problems, stop the test and close the application. Test mode is not persisted and is off on launch.
 
-### Comparing Windows audio APIs (0.9.0)
+### Comparing Windows audio APIs (0.9.0+)
+
+Version 0.9.1 corrects the IMMDeviceCollection interface identifier and retains the default output option if enumeration fails. Enumeration errors are written to the diagnostic log.
 
 Choose Audio API before selecting the test endpoint:
 
