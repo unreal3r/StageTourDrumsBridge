@@ -2,7 +2,7 @@
 
 A low-latency Windows MIDI bridge for the Stage Tour drum kit, designed for Superior Drummer 3 and other MIDI-compatible drum instruments.
 
-**Current desktop version: 0.9.5 (experimental)**
+**Current desktop version: 0.10.0 (experimental)**
 
 Play your kit without Joystick Gremlin, vJoy, MJoy or loopMIDI running in the background. The bridge reads the physical controller in PC 2 mode and sends MIDI through Windows MIDI Services. A loopMIDI fallback is still available.
 
@@ -122,9 +122,15 @@ The legacy WinMM joystick engine remains available as a fallback; direct HID is 
 
 For raw HID investigation, stop playback, disconnect unrelated game controllers, then select Capture HID. This event-driven Windows Raw Input diagnostic records joystick/gamepad/multi-axis HID reports and host arrival times to a local CSV. Use Mark test to label soft, medium and hard snare hits, individual pads, cymbals and pedals, then Stop HID. The log shows the saved CSV location. Reports from other matching controllers may be included; review before sharing. Capture is diagnostic only and does not send MIDI. Arrival gaps include Windows message dispatch and logging overhead and are not USB bus timestamps. Report formats and velocity fields must be validated before enabling a new playback backend.
 
+## Reliability update (0.10.0)
+
+Normal Direct HID playback now runs on a dedicated STA message-pump thread, independent of the main UI. The first identification snare strike is consumed as before; the exact Windows Raw Input device path is then saved locally. Subsequent sessions recognise that path on the first matching report and decode the first strike. If the kit is unplugged, active notes are released and the session waits for the same device to return. A USB port change or Windows device re-enumeration can change the path: stop, open Test mode and click Forget kit, then start and identify again. Audio diagnostic sessions deliberately require fresh snare identification.
+
+If the selected MIDI port is missing or a HID session reports a MIDI error, normal Direct HID playback retries at two-second intervals. Stop cancels retries. This is reactive recovery, not proof of recovery from silent driver failures or every sleep/resume scenario. A desktop mutex prevents two GUI instances in the same Windows session; legacy console/script tools are not covered. Settings remain local. Test audio and MIDI mappings are unchanged.
+
 ## Direct HID playback (default since 0.8.1)
 
-Stop playback, enable Direct HID playback, select the MIDI output and press Start. Hit the red snare once to identify the controller, then release it and play normally. The identification hit is intentionally not sent as MIDI. Disconnect unrelated game controllers first. The decoder uses the observed five-byte PC 2 reports and suppresses duplicate held states. Stop to see MIDI call duration, host dispatch timing and CPU usage. Fast polling and input-thread priority controls apply only to the legacy engine. Disable Direct HID playback to return to the proven polling engine. HID is enabled by default for new and existing settings without a saved backend choice. Explicit backend changes are saved. With automatic start enabled, HID arms on launch if MIDI output is available. No velocity sensitivity is claimed. Note-off scheduling uses a Windows Forms timer, and input is dispatched on the UI message thread; actual timing and hardware compatibility need testing.
+Stop playback, enable Direct HID playback, select the MIDI output and press Start. Hit the red snare once to identify the controller, then release it and play normally. The identification hit is intentionally not sent as MIDI. Disconnect unrelated game controllers first. The decoder uses the observed five-byte PC 2 reports and suppresses duplicate held states. Stop to see MIDI call duration, host dispatch timing and CPU usage. Fast polling and input-thread priority controls apply only to the legacy engine. Disable Direct HID playback to return to the proven polling engine. HID is enabled by default for new and existing settings without a saved backend choice. Explicit backend changes are saved. With automatic start enabled, HID arms on launch if MIDI output is available. No velocity sensitivity is claimed. Note-off scheduling uses a Windows Forms timer on the dedicated HID message thread; actual timing and hardware compatibility need testing.
 
 ## Acoustic latency test (0.8.0)
 
