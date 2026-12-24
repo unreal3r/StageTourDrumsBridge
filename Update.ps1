@@ -5,7 +5,7 @@ $headers = @{ 'User-Agent' = 'StageTourDrumsBridge'; Accept = 'application/vnd.g
 $api = 'https://api.github.com/repos/unreal3r/StageTourDrumsBridge'
 $files = @('StageTourBridge.ps1','Start.cmd','Update.ps1','README.md')
 $sha = (Invoke-RestMethod -Uri "$api/commits/main" -Headers $headers -TimeoutSec 15).sha
-if ($sha -notmatch '^[0-9a-f]{40} { throw 'Invalid commit identifier' }
+if (($sha.Length -ne 40) -or ($sha -match '[^0-9a-f]')) { throw 'Invalid commit identifier' }
 $marker = Join-Path $root '.installed-commit'
 if ((Test-Path $marker) -and ((Get-Content $marker -Raw).Trim() -eq $sha)) { Write-Host 'Already up to date.'; return }
 Write-Host "Latest GitHub commit: $sha"
