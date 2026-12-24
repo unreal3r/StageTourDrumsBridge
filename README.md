@@ -2,7 +2,7 @@
 
 A low-latency Windows MIDI bridge for the Stage Tour drum kit, designed for Superior Drummer 3 and other MIDI-compatible drum instruments.
 
-**Current desktop version: 0.12.0 (experimental)**
+**Current desktop version: 0.12.1 (experimental)**
 
 Play your kit without Joystick Gremlin, vJoy, MJoy or loopMIDI running in the background. The bridge reads the physical controller in PC 2 mode and sends MIDI through Windows MIDI Services. A loopMIDI fallback is still available.
 
@@ -79,6 +79,8 @@ The included project uses SD3's default MIDI mapping with the additional low tom
 See the [SD3 setup guide](presets/SD3/README.md) for additional mapping details.
 
 ## MIDI profiles (0.12.0)
+
+Version 0.12.1 improves disabled-control contrast in the main dark-mode window. Disabled buttons, checkboxes and combo-box text use a readable muted grey; unavailable controls remain noninteractive.
 
 Stop playback and select a profile from the main window. Stage Tour / SD3 is the protected original mapping. New copies the selected profile into an editable custom profile; Edit and Delete apply to custom profiles only. Configure all ten articulations (including open hi-hat and pedal close), MIDI channel 1–16, fixed velocity 1–127 and requested note duration 1–500 ms. Actual note-off timing depends on the engine timer; pedal close remains an immediate note-on/off. Both input engines use a session snapshot; edits are disabled during playback and reconnect attempts. Audio diagnostics and console playback use the original mapping. Custom profiles are stored locally in profiles.json and selected profile in settings.txt. Existing settings migrate to the original mapping. Third-party instrument-specific presets are not yet validated; create a custom profile using the instrument's MIDI chart. Duplicate note assignments are allowed, but overlapping hits on the same note may choke each other.
 
