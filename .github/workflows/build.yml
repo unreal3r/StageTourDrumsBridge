@@ -32,9 +32,13 @@ jobs:
       - name: Create update manifest
         shell: pwsh
         run: |
-          $version = ([xml](Get-Content StageTourDrumsBridge.csproj -Raw)).Project.PropertyGroup.Version
+          $project = [xml](Get-Content StageTourDrumsBridge.csproj -Raw)
+          $node = $project.SelectSingleNode('/Project/PropertyGroup/Version')
+          if ($null -eq $node) { throw 'Missing project version' }
+          $version = $node.InnerText.Trim()
+          if ($version -notmatch '^[0-9]+[.][0-9]+[.][0-9]+$') { throw "Invalid project version: $version" }
           $hash = (Get-FileHash publish/StageTourDrumsBridge.exe -Algorithm SHA256).Hash
-           $lightHash = (Get-FileHash publish/StageTourDrumsBridge-Lightweight.exe -Algorithm SHA256).Hash
+          $lightHash = (Get-FileHash publish/StageTourDrumsBridge-Lightweight.exe -Algorithm SHA256).Hash
           @{version=$version;sha256=$hash;lightweightSha256=$lightHash} | ConvertTo-Json | Set-Content publish/update.json
       - uses: actions/upload-artifact@v4
         with:
@@ -62,7 +66,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          version=$(jq -r .version update.json)
+          version=$(jq -er '.version | select(type == "string" and test("^[0-9]+[.][0-9]+[.][0-9]+$"))' update.json)
+          echo "Publishing version $version"
           tag="desktop-v$version"
           if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" StageTourDrumsBridge.exe StageTourDrumsBridge-Lightweight.exe StageTourDrumsBridge-Lightweight.zip --target "$BUILD_SHA" --title "Desktop $version" --notes "Experimental Windows desktop build." --prerelease
