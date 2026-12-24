@@ -9,6 +9,8 @@ using System.Runtime.InteropServices;
 
 public static class Program {
  [STAThread] public static void Main(string[] args) {
+ if(args.Length==3&&args[0]=="--apply-update"){DesktopUpdater.Apply(args);return;}
+ if(args.Length==2&&args[0]=="--cleanup-update")DesktopUpdater.Cleanup(args[1]);
  if(Array.IndexOf(args,"--console")>=0){Bridge.Run();return;}
  Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);Application.Run(new BridgeWindow());
  }
@@ -63,5 +65,12 @@ public sealed class BridgeWindow:Form {
  if(detecting){foreach(uint id in Bridge.Devices()){uint now=Bridge.ReadButtons(id);uint before;baseline.TryGetValue(id,out before);baseline[id]=now;if((now&2)!=0&&(before&2)==0){detecting=false;if(!devices.Items.Contains(id))devices.Items.Add(id);devices.SelectedItem=id;status.Text="Snare detected on joystick "+id;SaveSettings();if(auto.Checked)StartPlaying();return;}}if(DateTime.UtcNow>=deadline){detecting=false;status.Text="No snare detected. Check power, USB and PC 2 mode, then retry.";}}
  if(diagnosing&&devices.SelectedItem!=null){string state=Bridge.RawState((uint)devices.SelectedItem);if(state!=prior){prior=state;if(log.TextLength>18000)log.Clear();log.AppendText(state+Environment.NewLine);}}
  }
- void UpdateApp(){if(worker!=null)return;SaveSettings();string script=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Update.ps1");if(!File.Exists(script)){MessageBox.Show("Use the GitHub Releases page to update this executable.");return;}try{Process.Start(new ProcessStartInfo("powershell.exe","-NoProfile -ExecutionPolicy Bypass -File \""+script+"\""){UseShellExecute=true});}catch(Exception ex){status.Text=ex.Message;}}
+ async void UpdateApp(){
+ if(worker!=null)return;
+ detecting=diagnosing=false;SaveSettings();SetBusy(true);stop.Enabled=false;
+ bool restarting=false;
+ try{restarting=await DesktopUpdater.Check(this,text=>status.Text=text);if(restarting)Close();}
+ catch(Exception ex){status.Text="Update failed: "+ex.Message;}
+ finally{if(!restarting&&!IsDisposed)SetBusy(false);}
+ }
 }
