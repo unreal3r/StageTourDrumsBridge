@@ -2,7 +2,7 @@
 
 A low-latency Windows MIDI bridge for the Stage Tour drum kit, designed for Superior Drummer 3 and other MIDI-compatible drum instruments.
 
-**Current desktop version: 0.14.1 (experimental)**
+**Current desktop version: 0.15.0 (experimental)**
 
 Play your kit without Joystick Gremlin, vJoy, MJoy or loopMIDI running in the background. The bridge reads the physical controller in PC 2 mode and sends MIDI through Windows MIDI Services. A loopMIDI fallback is still available.
 
@@ -32,6 +32,10 @@ The executables are unsigned and experimental. Only download them from this repo
 - Stage Tour drum controller connected to the PC, powered on and in **PC 2 mode**.
 - A MIDI-compatible drum instrument such as Superior Drummer 3.
 - Cymbal expansion and second pedal are optional for the corresponding articulations.
+
+## First-run setup wizard (0.15.0)
+
+New installations without a settings file open a three-step setup wizard: controller connection and advisory joystick detection, MIDI endpoint availability, then pedal/automatic playback/tray/startup preferences. Existing installations retain settings and skip the wizard automatically. Stop the bridge and click Setup to revisit it. The optional Create native port action asks for confirmation, locates the installed Microsoft midi.exe on PATH, lists existing loopbacks, and creates Stage Tour Native only when not already detected. It never installs drivers, removes endpoints, or changes the drum instrument. If no endpoint or kit is available, setup can still finish; connect or configure later. Cancel leaves the chosen preferences unapplied, although a previously confirmed endpoint creation is not undone. Joystick enumeration is advisory and does not identify a specific kit; live HID identification still uses the red snare. Windows startup and the MIDI CLI depend on the local Windows configuration. Both distribution editions use the same wizard.
 
 ## Quick start
 
