@@ -10,9 +10,9 @@ using System.Windows.Forms;
 internal static class DesktopUpdater {
  const string Root="https://github.com/unreal3r/StageTourDrumsBridge/releases/download/";
 #if LIGHTWEIGHT
- internal const bool Lightweight=true;
+ internal static readonly bool Lightweight=true;
 #else
- internal const bool Lightweight=false;
+ internal static readonly bool Lightweight=false;
 #endif
  internal static string Edition=>Lightweight?"Lightweight":"Standalone";
  static readonly HttpClient Http=new HttpClient { Timeout=TimeSpan.FromMinutes(3) };
@@ -20,13 +20,14 @@ internal static class DesktopUpdater {
  string exe=Environment.ProcessPath;
  if(string.IsNullOrEmpty(exe)||!Path.GetFileName(exe).Equals("StageTourDrumsBridge.exe",StringComparison.OrdinalIgnoreCase))throw new Exception("Run the published executable to update.");
  status("Checking for updates...");
- using var doc=JsonDocument.Parse(await Http.GetStringAsync(Root+"desktop-latest/update.json"));
+ string manifest=Lightweight?"desktop-lightweight-latest/update.json":"desktop-latest/update.json";
+ using var doc=JsonDocument.Parse(await Http.GetStringAsync(Root+manifest));
  var root=doc.RootElement;
  string version=root.GetProperty("version").GetString();
- string hash=root.GetProperty("sha256").GetString();
+ string hash=null;
  if(!Version.TryParse(version,out var remote)||!Version.TryParse(Bridge.Version,out var local))throw new Exception("Invalid update version.");
  if(remote<=local){status("Already up to date ("+Bridge.Version+")");return false;}
- if(Lightweight){if(!root.TryGetProperty("lightweightSha256",out var lightHash))throw new Exception("Lightweight update is not available; your current edition is retained.");hash=lightHash.GetString();}
+ if(Lightweight){if(!root.TryGetProperty("lightweightSha256",out var lightHash))throw new Exception("Lightweight update is not available; your current edition is retained.");hash=lightHash.GetString();}else if(root.TryGetProperty("sha256",out var standaloneHash))hash=standaloneHash.GetString();
  if(hash==null||hash.Length!=64)throw new Exception("Invalid update checksum.");
  if(MessageBox.Show(owner,"Install "+Edition+" version "+version+" and restart?","Update available",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes){status("Update cancelled");return false;}
  string staged=exe+".download-"+Guid.NewGuid().ToString("N")+".exe";

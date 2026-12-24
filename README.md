@@ -2,7 +2,7 @@
 
 A low-latency Windows MIDI bridge for the Stage Tour drum kit, designed for Superior Drummer 3 and other MIDI-compatible drum instruments.
 
-**Current desktop version: 0.15.1 (experimental)**
+**Current desktop version: 0.15.2 (experimental)**
 
 Play your kit without Joystick Gremlin, vJoy, MJoy or loopMIDI running in the background. The bridge reads the physical controller in PC 2 mode and sends MIDI through Windows MIDI Services. A loopMIDI fallback is still available.
 
@@ -16,7 +16,7 @@ Play your kit without Joystick Gremlin, vJoy, MJoy or loopMIDI running in the ba
 - Open/closed hi-hat articulation and natural closing behaviour (verified in SD3).
 - Live hit count, session timing statistics and raw joystick diagnostics.
 - In-app executable updates with SHA-256 integrity verification, previous-version backup and automatic restart (introduced in 0.5.2).
-- Compressed standalone and lightweight Windows x64 builds via GitHub Actions.
+- Lightweight Windows x64 development builds; compressed standalone reserved for the final v1.0.0 release.
 
 ## Download
 
@@ -85,6 +85,10 @@ Use Stop to finish a session and view polling statistics. If the kit is not dete
 The included project uses SD3's default MIDI mapping with the additional low tom configured. A custom MIDI mapping preset is not required for this setup. Users need their own licensed Superior Drummer 3 and core sound library; no sample libraries are distributed here.
 
 See the [SD3 setup guide](presets/SD3/README.md) for additional mapping details.
+
+## Development distribution (0.15.2)
+
+Development builds publish only the lightweight executable and ZIP. The standalone build is reserved for the v1.0.0 tag. The new lightweight updater uses a separate update channel; existing 0.15.1 or earlier lightweight users must manually install 0.15.2 once, after which lightweight updates resume automatically. Existing standalone users remain on their last published release until the final release. No runtime or MIDI settings change.
 
 ## Distribution editions (0.14.1)
 

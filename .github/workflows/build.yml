@@ -2,7 +2,7 @@ name: Windows build
 on:
   push:
     branches: [main]
-    tags: ['v*']
+    tags: ['v1.0.0']
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,10 +22,12 @@ jobs:
       - name: Publish lightweight edition
         run: dotnet publish StageTourDrumsBridge.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:BridgeEdition=Lightweight -o lightweight
       - name: Publish compressed standalone edition
+        if: github.ref == 'refs/tags/v1.0.0'
         run: dotnet publish StageTourDrumsBridge.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:BridgeEdition=Standalone -o publish
       - name: Stage lightweight distribution
         shell: pwsh
         run: |
+          New-Item -ItemType Directory -Force publish | Out-Null
           Copy-Item lightweight/StageTourDrumsBridge.exe publish/StageTourDrumsBridge-Lightweight.exe
           Compress-Archive -Path lightweight/StageTourDrumsBridge.exe -DestinationPath publish/StageTourDrumsBridge-Lightweight.zip
           Get-ChildItem publish/*.exe | Select-Object Name,Length | Format-Table
@@ -37,9 +39,10 @@ jobs:
           if ($null -eq $node) { throw 'Missing project version' }
           $version = $node.InnerText.Trim()
           if ($version -notmatch '^[0-9]+[.][0-9]+[.][0-9]+$') { throw "Invalid project version: $version" }
-          $hash = (Get-FileHash publish/StageTourDrumsBridge.exe -Algorithm SHA256).Hash
           $lightHash = (Get-FileHash publish/StageTourDrumsBridge-Lightweight.exe -Algorithm SHA256).Hash
-          @{version=$version;sha256=$hash;lightweightSha256=$lightHash} | ConvertTo-Json | Set-Content publish/update.json
+          $manifest = @{version=$version;lightweightSha256=$lightHash}
+          if (Test-Path publish/StageTourDrumsBridge.exe) { $manifest.sha256 = (Get-FileHash publish/StageTourDrumsBridge.exe -Algorithm SHA256).Hash }
+          $manifest | ConvertTo-Json | Set-Content publish/update.json
       - uses: actions/upload-artifact@v4
         with:
           name: StageTourDrumsBridge-win-x64
@@ -49,7 +52,7 @@ jobs:
             publish/StageTourDrumsBridge-Lightweight.zip
             publish/update.json
   release:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/tags/v1.0.0'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -69,18 +72,45 @@ jobs:
           version=$(jq -er '.version | select(type == "string" and test("^[0-9]+[.][0-9]+[.][0-9]+$"))' update.json)
           echo "Publishing version $version"
           tag="desktop-v$version"
-          if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" StageTourDrumsBridge.exe StageTourDrumsBridge-Lightweight.exe StageTourDrumsBridge-Lightweight.zip --target "$BUILD_SHA" --title "Desktop $version" --notes "Experimental Windows desktop build." --prerelease
-          else
-            gh release download "$tag" --pattern StageTourDrumsBridge.exe --dir existing
-            gh release download "$tag" --pattern StageTourDrumsBridge-Lightweight.exe --dir existing
-            if ! cmp -s StageTourDrumsBridge.exe existing/StageTourDrumsBridge.exe || ! cmp -s StageTourDrumsBridge-Lightweight.exe existing/StageTourDrumsBridge-Lightweight.exe; then
-              echo "Version already published with different binary; bump version before publishing."
-              exit 0
-            fi
+          assets=(StageTourDrumsBridge-Lightweight.exe StageTourDrumsBridge-Lightweight.zip)
+          final=false
+          if [[ -f StageTourDrumsBridge.exe ]]; then
+            assets+=(StageTourDrumsBridge.exe)
+            final=true
+            [[ "$version" == "1.0.0" ]] || { echo "Final tag must match project version 1.0.0"; exit 1; }
           fi
-          if ! gh release view desktop-latest >/dev/null 2>&1; then
-            gh release create desktop-latest update.json --target "$BUILD_SHA" --title "Desktop update channel" --notes "Manifest for the in-app updater." --prerelease
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            flags=(--prerelease)
+            if [[ "$final" == true ]]; then flags=(--latest); fi
+            gh release create "$tag" "${assets[@]}" --target "$BUILD_SHA" --title "Desktop $version" --notes "Windows desktop build." "${flags[@]}"
           else
+            # Reuse published executables only when their checksums match.
+            for asset in "${assets[@]}"; do
+              if gh release download "$tag" --pattern "$asset" --dir existing; then
+                if [[ "$asset" == *.exe ]] && ! cmp -s "$asset" "existing/$asset"; then
+                  echo "Version already published with different binary; bump version before publishing."
+                  exit 1
+                fi
+              else
+                echo "Missing published asset: $asset"
+                exit 1
+              fi
+            done
+          fi
+          # Separate lightweight channel allows old standalone clients to retain their last valid release.
+          if ! gh release view desktop-lightweight-latest >/dev/null 2>&1; then
+            gh release create desktop-lightweight-latest update.json --target "$BUILD_SHA" --title "Lightweight update channel" --notes "Manifest for lightweight updates." --prerelease
+          else
+            gh release upload desktop-lightweight-latest update.json --clobber
+          fi
+          # Existing lightweight clients read desktop-latest. Keep compatibility by serving
+          # a separate manifest containing the previous standalone version and new lightweight version.
+          if [[ "$final" == true ]]; then
             gh release upload desktop-latest update.json --clobber
+          else
+            mkdir -p legacy
+            gh release download desktop-latest --pattern update.json --dir legacy
+            jq --slurpfile new update.json '. + {lightweightVersion:$new[0].version,lightweightSha256:$new[0].lightweightSha256}' legacy/update.json > compat.json
+            # Older clients cannot understand separate versions; leave the legacy channel untouched.
+            # The first lightweight-only release therefore requires a one-time manual installation.
           fi
