@@ -107,7 +107,7 @@ internal sealed class WasapiTone : ITestTone {
   this.endpoint=endpoint;this.mode=mode;this.volume=volume;this.queuePeriods=queuePeriods;this.stereo=stereo;this.raw=raw;
   worker=new Thread(Run){IsBackground=true,Name="WASAPI test renderer"};worker.SetApartmentState(ApartmentState.MTA);worker.Start();
   if(!ready.WaitOne(8000)){Dispose();throw new Exception("WASAPI initialization timed out.");}
-  if(error!=null){string message=error;Dispose();throw new Exception(message);}
+  if(error!=null){string message=error;string detail=Details;Dispose();throw new Exception(message+(detail.Length>0&&!message.Contains(detail)?Environment.NewLine+detail:""));}
  }
  public void Hit(){
   if(error!=null)throw new Exception(error);
@@ -134,6 +134,35 @@ internal sealed class WasapiTone : ITestTone {
     Marshal.FreeCoTaskMem(format);format=IntPtr.Zero;format=Marshal.AllocCoTaskMem(18);
     Marshal.WriteInt16(format,0,3);Marshal.WriteInt16(format,2,2);Marshal.WriteInt32(format,4,sampleRate);Marshal.WriteInt32(format,8,sampleRate*8);Marshal.WriteInt16(format,12,8);Marshal.WriteInt16(format,14,32);Marshal.WriteInt16(format,16,0);
    }
+   if(mode==3){
+    var probes=new List<string>();
+    IntPtr selected=IntPtr.Zero;
+    int mixResult=client.IsFormatSupported(1,format,IntPtr.Zero);
+    probes.Add("native mix: "+(mixResult==0?"supported":"0x"+unchecked((uint)mixResult).ToString("X8")));
+    // Prefer stereo at 48 kHz; probe both WAVEFORMATEX and EXTENSIBLE representations.
+    foreach(int hz in new[]{48000,44100,96000}){
+     foreach(int precision in new[]{16,24,32,-32,20}){
+      foreach(bool extensible in new[]{false,true}){
+       if(precision==20&&!extensible)continue; // 24 valid bits in a 32-bit container
+       int container=precision==20?32:Math.Abs(precision),valid=precision==20?24:container,subtype=precision<0?3:1;
+       IntPtr candidate=Marshal.AllocCoTaskMem(extensible?40:18);
+       try{
+        for(int i=0;i<(extensible?40:18);i++)Marshal.WriteByte(candidate,i,0);
+        Marshal.WriteInt16(candidate,0,unchecked((short)(extensible?0xfffe:subtype)));Marshal.WriteInt16(candidate,2,2);
+        Marshal.WriteInt32(candidate,4,hz);Marshal.WriteInt32(candidate,8,hz*2*(container/8));Marshal.WriteInt16(candidate,12,(short)(2*(container/8)));Marshal.WriteInt16(candidate,14,(short)container);
+        if(extensible){Marshal.WriteInt16(candidate,16,22);Marshal.WriteInt16(candidate,18,(short)valid);Marshal.WriteInt32(candidate,20,3);byte[] guid=new Guid(subtype==3?"00000003-0000-0010-8000-00AA00389B71":"00000001-0000-0010-8000-00AA00389B71").ToByteArray();Marshal.Copy(guid,0,IntPtr.Add(candidate,24),16);}
+        int result=client.IsFormatSupported(1,candidate,IntPtr.Zero);
+        string label=hz+" Hz stereo "+valid+(valid!=container?"/"+container:"")+(subtype==3?" float":" PCM")+(extensible?" extensible":" basic");
+        probes.Add(label+": "+(result==0?"supported":"0x"+unchecked((uint)result).ToString("X8")));
+        if(result==0&&selected==IntPtr.Zero){selected=candidate;candidate=IntPtr.Zero;}
+       }finally{if(candidate!=IntPtr.Zero)Marshal.FreeCoTaskMem(candidate);}
+      }
+     }
+    }
+    Details="Exclusive format probes: "+string.Join("; ",probes);
+    if(selected!=IntPtr.Zero){Marshal.FreeCoTaskMem(format);format=selected;}
+    else if(mixResult!=0)throw new Exception("No tested exclusive audio format supported. "+Details);
+   }
    int channels=Marshal.ReadInt16(format,2),rate=Marshal.ReadInt32(format,4),align=Marshal.ReadInt16(format,12),bits=Marshal.ReadInt16(format,14);
    int tag=(ushort)Marshal.ReadInt16(format);if(tag==0xfffe){tag=Marshal.ReadInt32(format,24);}
    if(channels<1||channels>32||rate<8000||rate>384000||align!=channels*(bits/8)||!((tag==3&&bits==32)||(tag==1&&(bits==16||bits==24||bits==32))))throw new Exception("Unsupported endpoint mix format.");
@@ -152,7 +181,7 @@ internal sealed class WasapiTone : ITestTone {
    Check(client.SetEventHandle(audioEvent.SafeWaitHandle.DangerousGetHandle()),"Set audio event");
    iid=typeof(IRender).GUID;Check(client.GetService(ref iid,out obj),"Get render client");render=(IRender)obj;
    Check(client.GetStreamLatency(out long latency),"Get reported stream latency");
-   Details=FormattableString.Invariant($"WASAPI {(mode==3?"exclusive":mode==4?"optimised shared":mode==2?"low-latency shared":"shared")}; {rate} Hz, {channels} channels, {bits} bit; buffer {bufferFrames} frames ({bufferFrames*1000.0/rate:F2} ms); requested engine period {(period==0?"default/device":(period*1000.0/rate).ToString("F2")+" ms")}; reported stream latency {latency/10000.0:F2} ms");
+   Details+=(Details.Length==0?"":Environment.NewLine)+FormattableString.Invariant($"WASAPI {(mode==3?"exclusive":mode==4?"optimised shared":mode==2?"low-latency shared":"shared")}; {rate} Hz, {channels} channels, {bits} bit; buffer {bufferFrames} frames ({bufferFrames*1000.0/rate:F2} ms); requested engine period {(period==0?"default/device":(period*1000.0/rate).ToString("F2")+" ms")}; reported stream latency {latency/10000.0:F2} ms");
    if(mode!=3){IntPtr activeFormat=IntPtr.Zero;try{int hr=client.GetCurrentSharedModeEnginePeriod(out activeFormat,out actualPeriod);if(hr<0)extra+="; actual period unavailable (0x"+unchecked((uint)hr).ToString("X8")+")";else{int activeRate=activeFormat==IntPtr.Zero?rate:Marshal.ReadInt32(activeFormat,4);extra+=FormattableString.Invariant($"; actual engine period {actualPeriod} frames ({actualPeriod*1000.0/activeRate:F3} ms)");}}finally{if(activeFormat!=IntPtr.Zero)Marshal.FreeCoTaskMem(activeFormat);}}
    else extra+="; exclusive buffer period (nominal): "+(bufferFrames*1000.0/rate).ToString("F3",System.Globalization.CultureInfo.InvariantCulture)+" ms";
    iid=typeof(IClock).GUID;if(client.GetService(ref iid,out obj)>=0){audioClock=(IClock)obj;if(audioClock.GetFrequency(out clockFrequency)<0)clockFrequency=0;}
