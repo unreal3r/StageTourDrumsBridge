@@ -14,6 +14,7 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  [DllImport("winmm.dll")] static extern uint midiOutShortMsg(IntPtr h,uint msg);
  [DllImport("winmm.dll")] static extern uint midiOutClose(IntPtr h);
  readonly bool traditional;
+ readonly Action tone;
  readonly Action<string> status;
  readonly Stopwatch clock=Stopwatch.StartNew();
  readonly TimeSpan cpuStart;
@@ -26,12 +27,12 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  IntPtr device,midi,buffer; uint capacity; bool registered,disposed,wasOpen;
  long reports,edges,calls,sendTicks,sendMax,dispatchTicks,dispatchMax;
  public string Summary {get;private set;}="";
- public HidPlayback(string output,bool traditional,Action<string> status){
- this.traditional=traditional;this.status=status;wasOpen=traditional;
+ public HidPlayback(string output,bool traditional,Action<string> status,Action tone=null){
+ this.tone=tone;this.traditional=traditional;this.status=status;wasOpen=traditional;
  using(var proc=Process.GetCurrentProcess())cpuStart=proc.TotalProcessorTime;
  Bridge.HitCount=0;
- int port=Bridge.FindPort(output);if(port<0)throw new Exception("MIDI port unavailable");
- if(midiOutOpen(out midi,(uint)port,UIntPtr.Zero,UIntPtr.Zero,0)!=0)throw new Exception("MIDI open failed");
+ int port=Bridge.FindPort(output);if(tone==null&&port<0)throw new Exception("MIDI port unavailable");
+ if(tone==null&&midiOutOpen(out midi,(uint)port,UIntPtr.Zero,UIntPtr.Zero,0)!=0)throw new Exception("MIDI open failed");
  try{
  CreateHandle(new CreateParams{Caption="Stage Tour HID playback"});
  var regs=new[]{new Registration{page=1,usage=4,flags=0x2100,target=Handle},new Registration{page=1,usage=5,flags=0x2100,target=Handle},new Registration{page=1,usage=8,flags=0x2100,target=Handle}};
@@ -40,7 +41,7 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  status("HID: hit red snare to identify kit; release before playing.");
  }catch{Dispose();throw;}
  }
- void Send(int note,int velocity){
+ void Send(int note,int velocity){if(tone!=null)return;
  long start=Stopwatch.GetTimestamp();uint rc=midiOutShortMsg(midi,(uint)((velocity==0?0x80:0x90)|(note<<8)|(velocity<<16)));
  long elapsed=Stopwatch.GetTimestamp()-start;calls++;sendTicks+=elapsed;sendMax=Math.Max(sendMax,elapsed);
  if(rc!=0)throw new Exception("MIDI error "+rc);
@@ -75,7 +76,7 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  wasOpen=open;long now=Stopwatch.GetTimestamp();
  for(int i=0;i<8;i++){
  bool active=(bits&masks[i])==masks[i];
- if(active&&!held[i]){if(sounding[i]!=0)Send(sounding[i],0);int note=i==2&&open?46:notes[i];Send(note,100);sounding[i]=note;off[i]=now+Stopwatch.Frequency/50;Interlocked.Increment(ref Bridge.HitCount);}
+ if(active&&!held[i]){if(tone!=null&&i==0)tone();if(sounding[i]!=0)Send(sounding[i],0);int note=i==2&&open?46:notes[i];Send(note,100);sounding[i]=note;off[i]=now+Stopwatch.Frequency/50;Interlocked.Increment(ref Bridge.HitCount);}
  held[i]=active;
  }
  }
