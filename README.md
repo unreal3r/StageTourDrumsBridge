@@ -2,7 +2,7 @@
 
 A low-latency Windows MIDI bridge for the Stage Tour drum kit, designed for Superior Drummer 3 and other MIDI-compatible drum instruments.
 
-**Current desktop version: 0.9.1 (experimental)**
+**Current desktop version: 0.9.2 (experimental)**
 
 Play your kit without Joystick Gremlin, vJoy, MJoy or loopMIDI running in the background. The bridge reads the physical controller in PC 2 mode and sends MIDI through Windows MIDI Services. A loopMIDI fallback is still available.
 
@@ -144,6 +144,10 @@ Choose Audio API before selecting the test endpoint:
 - WASAPI exclusive (optional): requests an exclusive event-driven stream at the device minimum period, with buffer alignment handling. The endpoint must support the requested mix format; unsupported formats or occupied devices report an error. Close SD3 and other audio applications first; exclusive mode can temporarily block other audio on that endpoint. Confirmation is required.
 
 WASAPI reports endpoint format, buffer size, requested period and driver-reported stream latency in the log. Those numbers are not physical acoustic latency. The continuous stream renders silence between tones. Keep Direct HID and tone amplitude fixed across comparisons, reselect the same output after changing APIs, and record isolated strikes using the same microphone position. The diagnostic remains opt-in and does not send MIDI. All WASAPI paths require hardware validation.
+
+### Expanded audio diagnostics (0.9.2)
+
+Stop each test and use Copy log. Session labels identify the selected endpoint, API, input engine and amplitude. WASAPI reports actual shared engine period, buffer capacity, callback intervals, trigger-to-render and trigger-to-first-submission timings, shared padding before the tone, audio clock sample position and QPC age, and process CPU. Percentiles use 0.1 ms histogram bins. Padding is measured at first render selection, not at physical impact; exclusive padding is not reported. Clock positions are diagnostic, not estimates of speaker onset. WaveOut reports submission call duration only; its internal queue timing is unavailable. Rendering policy is unchanged. Perform 20 isolated snare hits per configuration and stop to generate the report.
 
 ## Updating
 
