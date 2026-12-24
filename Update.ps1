@@ -38,7 +38,7 @@ try {
  }
  [IO.File]::WriteAllText($marker,$sha)
  Write-Host "Updated. Backup: $backup"
- Write-Host 'Restart the bridge with Start.cmd.'
+ Write-Host 'Returning to the bridge menu...'
 } catch {
  foreach ($file in $changed) {
    $old = Join-Path $backup $file
