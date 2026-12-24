@@ -1,0 +1,100 @@
+using System;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Threading;
+public static class Bridge {
+ public const string Version="0.5.0";
+ public static volatile bool StopRequested;
+ public static long HitCount;
+ public static string Summary="";
+ public static string Error="";
+ public static uint ReadButtons(uint id){Joy j;return Read(id,out j)?j.buttons:0;}
+ public static string RawState(uint id){Joy j;if(!Read(id,out j))return "Disconnected";return String.Format("buttons=0x{0:X8} axes={1},{2},{3},{4},{5},{6} pov={7}",j.buttons,j.x,j.y,j.z,j.r,j.u,j.v,j.pov);}
+ public static uint[] Devices(){var ids=new System.Collections.Generic.List<uint>();for(uint i=0;i<joyGetNumDevs();i++){Joy j;if(Read(i,out j))ids.Add(i);}return ids.ToArray();}
+ public static int FindPort(string name){for(uint i=0;i<midiOutGetNumDevs();i++){MidiCaps c;if(midiOutGetDevCaps((UIntPtr)i,out c,(uint)Marshal.SizeOf(typeof(MidiCaps)))==0&&c.name==name)return (int)i;}return -1;}
+ public static Thread Start(uint id,string output,bool traditional,bool fast){StopRequested=false;HitCount=0;Summary="";Error="";Thread t=new Thread(delegate(){try{Play(id,output,traditional,fast,false);}catch(Exception ex){Error=ex.Message;}});t.IsBackground=true;t.Start();return t;}
+ public static void Stop(){StopRequested=true;}
+
+ [StructLayout(LayoutKind.Sequential)] public struct Joy { public uint size, flags,x,y,z,r,u,v,buttons,number,pov,a,b; }
+ [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] public struct MidiCaps { public ushort mid,pid; public uint version; [MarshalAs(UnmanagedType.ByValTStr,SizeConst=32)] public string name; public ushort technology,voices,notes,channelMask; public uint support; }
+ [DllImport("winmm.dll")] static extern uint joyGetNumDevs();
+ [DllImport("winmm.dll")] static extern uint joyGetPosEx(uint id,ref Joy j);
+ [DllImport("winmm.dll")] static extern uint midiOutGetNumDevs();
+ [DllImport("winmm.dll",CharSet=CharSet.Unicode)] static extern uint midiOutGetDevCaps(UIntPtr id,out MidiCaps c,uint size);
+ [DllImport("winmm.dll")] static extern uint midiOutOpen(out IntPtr h,uint id,UIntPtr cb,UIntPtr instance,uint flags);
+ [DllImport("winmm.dll")] static extern uint midiOutShortMsg(IntPtr h,uint msg);
+ [DllImport("winmm.dll")] static extern uint midiOutClose(IntPtr h);
+ [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint ms);
+ [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint ms);
+ static bool Read(uint id,out Joy j){j=new Joy();j.size=(uint)Marshal.SizeOf(typeof(Joy));j.flags=255;return joyGetPosEx(id,ref j)==0;}
+ static bool Down(uint bits,int button){return (bits & (1u<<(button-1)))!=0;}
+ static void Send(IntPtr h,int note,int velocity){uint rc=midiOutShortMsg(h,(uint)((velocity==0?0x80:0x90)|(note<<8)|(velocity<<16)));if(rc!=0)throw new Exception("MIDI error "+rc);}
+ public static void Play(uint id,string output,bool traditional,bool fast,bool console){
+ int port=FindPort(output);
+ if(port<0)throw new Exception("MIDI port unavailable: "+output);
+ IntPtr h=IntPtr.Zero;
+ if(midiOutOpen(out h,(uint)port,UIntPtr.Zero,UIntPtr.Zero,0)!=0)throw new Exception("MIDI open failed");
+ bool diagnostic=false;
+ int[] notes={38,36,42,49,51,48,43,41};
+ int[] sentNotes=new int[8];
+ bool[] active=new bool[8];
+ bool wasOpen=false;
+ long hits=0,polls=0;
+ double lastPoll=0,maxGap=0,sumGap=0; long overTwo=0; double nextPoll=0;
+ bool[] held=new bool[8];bool[] sounding=new bool[8];double[] off=new double[8]; 
+ int[] colors={4,3,1}; 
+ bool timer=timeBeginPeriod(1)==0;var clock=Stopwatch.StartNew();
+ uint previous=0;string prior="";
+ try{
+ Joy initial;if(!Read(id,out initial))throw new Exception("Device unavailable");
+ previous=initial.buttons;
+ held[0]=Down(previous,2);held[1]=Down(previous,5);
+ for(int k=0;k<3;k++){held[2+k]=Down(previous,colors[k])&&Down(previous,6);held[5+k]=Down(previous,colors[k])&&Down(previous,10);}
+ wasOpen=Down(previous,9)!=traditional;
+ Console.WriteLine("Ready. Esc stops. Release all pads before playing. Live hit logging disabled in MIDI mode.");
+ lastPoll=clock.Elapsed.TotalMilliseconds;nextPoll=lastPoll;
+ while(true){
+ if(StopRequested||(console&&Console.KeyAvailable&&Console.ReadKey(true).Key==ConsoleKey.Escape))break;
+ Joy j;if(!Read(id,out j))throw new Exception("Joystick disconnected");
+ double now=clock.Elapsed.TotalMilliseconds;
+ if(diagnostic){
+ string state=String.Format("buttons=0x{0:X8} axes={1},{2},{3},{4},{5},{6} pov={7}",j.buttons,j.x,j.y,j.z,j.r,j.u,j.v,j.pov);
+ if(state!=prior){Console.WriteLine("{0:F2} {1}",now,state);prior=state;}
+ }else{
+ double gap=now-lastPoll;lastPoll=now;polls++;sumGap+=gap;if(gap>maxGap)maxGap=gap;if(gap>2.0)overTwo++;
+ bool open=Down(j.buttons,9)!=traditional;
+ if(wasOpen&&!open){
+ if(sounding[2]){Send(h,sentNotes[2],0);sounding[2]=false;}
+ Send(h,44,100);Send(h,44,0);
+ }
+ wasOpen=open;
+ active[0]=Down(j.buttons,2);active[1]=Down(j.buttons,5);
+ for(int k=0;k<3;k++){active[2+k]=Down(j.buttons,colors[k])&&Down(j.buttons,6);active[5+k]=Down(j.buttons,colors[k])&&Down(j.buttons,10);}
+ for(int k=0;k<8;k++){
+ if(sounding[k]&&now>=off[k]){Send(h,sentNotes[k],0);sounding[k]=false;}
+ if(active[k]&&!held[k]){if(sounding[k])Send(h,sentNotes[k],0);sentNotes[k]=(k==2&&open)?46:notes[k];Send(h,sentNotes[k],100);sounding[k]=true;off[k]=now+20;hits++;Interlocked.Increment(ref HitCount);}
+ held[k]=active[k];
+ }
+ }
+ previous=j.buttons;
+ if(fast&&!diagnostic){
+ nextPoll+=1.0;
+ double current=clock.Elapsed.TotalMilliseconds;
+ if(nextPoll<current)nextPoll=current;
+ while(clock.Elapsed.TotalMilliseconds<nextPoll)Thread.SpinWait(32);
+ }else Thread.Sleep(1);
+ }
+ }finally{if(h!=IntPtr.Zero){for(int k=0;k<8;k++)if(sounding[k])midiOutShortMsg(h,(uint)(0x80|(sentNotes[k]<<8)));midiOutClose(h);}if(timer)timeEndPeriod(1);if(polls>0)Summary=String.Format("Hits: {0}; average {1:F3} ms; max {2:F3} ms; {3:F1} Hz; gaps over 2 ms: {4:F2}%",hits,sumGap/polls,maxGap,1000.0*polls/sumGap,100.0*overTwo/polls);if(console)Console.WriteLine(Summary);}
+ }
+ public static void Run(){
+ Console.WriteLine("Stage Tour Drums Bridge v"+Version+" console");
+ foreach(uint i in Devices())Console.WriteLine("Joystick "+i);
+ Console.WriteLine("Physical joystick ID:");uint id;if(!UInt32.TryParse(Console.ReadLine(),out id))throw new Exception("Invalid ID");
+ Console.WriteLine("D = diagnostics, Enter = play");if(String.Equals(Console.ReadLine(),"D",StringComparison.OrdinalIgnoreCase)){string prev="";while(!(Console.KeyAvailable&&Console.ReadKey(true).Key==ConsoleKey.Escape)){string state=RawState(id);if(state!=prev){Console.WriteLine(state);prev=state;}Thread.Sleep(1);}return;}
+ string output=FindPort("Stage Tour Native")>=0?"Stage Tour Native":"Stage Tour Drums";
+ Console.WriteLine("Enter = "+output+", L = loopMIDI");if(String.Equals(Console.ReadLine(),"L",StringComparison.OrdinalIgnoreCase))output="Stage Tour Drums";
+ Console.WriteLine("T = traditional pedal, Enter = opener");bool traditional=String.Equals(Console.ReadLine(),"T",StringComparison.OrdinalIgnoreCase);
+ Console.WriteLine("B = balanced, Enter = fast");bool fast=!String.Equals(Console.ReadLine(),"B",StringComparison.OrdinalIgnoreCase);
+ StopRequested=false;HitCount=0;Play(id,output,traditional,fast,true);
+ }
+}
