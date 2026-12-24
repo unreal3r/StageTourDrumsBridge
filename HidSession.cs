@@ -11,14 +11,14 @@ internal sealed class HidSession : IDisposable {
  Exception startupError;
  public string Summary{get;private set;}="";
  public bool IsDisposed=>finished;
- public HidSession(string output,bool traditional,Action<string> status,Action tone,string identity,Action<string> remember,MidiProfile profile=null){
+ public HidSession(string output,bool traditional,Action<string> status,Action tone,string identity,Action<string> remember,MidiProfile profile=null,bool conservative=false,int retriggerMs=0){
   thread=new Thread(()=>{
    HidPlayback playback=null;
    try{
     using(var control=new Control()){
      var handle=control.Handle;
      lock(gate){dispatcher=control;}
-     playback=new HidPlayback(output,traditional,status,tone,identity,remember,profile);
+     playback=new HidPlayback(output,traditional,status,tone,identity,remember,profile,conservative,retriggerMs);
      ready.Set();
      if(!stopping)Application.Run();
     }
