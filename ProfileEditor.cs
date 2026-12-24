@@ -8,6 +8,7 @@ internal sealed class ProfileEditor : Form {
  readonly NumericUpDown channel=new NumericUpDown(),velocity=new NumericUpDown(),duration=new NumericUpDown();
  internal MidiProfile Result{get;private set;}
  internal ProfileEditor(MidiProfile source){
+  SuspendLayout();AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
   Text="MIDI profile";StartPosition=FormStartPosition.CenterParent;FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=MinimizeBox=false;AutoSize=true;AutoSizeMode=AutoSizeMode.GrowAndShrink;Font=new Font("Segoe UI",10);BackColor=Color.FromArgb(23,25,30);ForeColor=Color.FromArgb(231,235,242);
   var grid=new TableLayoutPanel{AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=2,Padding=new Padding(16),Dock=DockStyle.Fill};
   grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,190));grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,220));Controls.Add(grid);
@@ -20,6 +21,7 @@ internal sealed class ProfileEditor : Form {
   var buttons=new FlowLayoutPanel{AutoSize=true,WrapContents=false};
   var save=new Button{Text="Save",AutoSize=true};var cancel=new Button{Text="Cancel",AutoSize=true,DialogResult=DialogResult.Cancel};
   buttons.Controls.Add(save);buttons.Controls.Add(cancel);Add("",buttons);AcceptButton=save;CancelButton=cancel;
+  ResumeLayout(true);
   save.Click+=(s,e)=>{try{var p=new MidiProfile{Name=name.Text,Notes=Array.ConvertAll(notes,n=>(int)n.Value),Channel=(int)channel.Value,Velocity=(int)velocity.Value,Duration=(int)duration.Value};Result=p.Snapshot();DialogResult=DialogResult.OK;Close();}catch(Exception ex){MessageBox.Show(this,ex.Message,"Invalid profile");}};
  }
 }
