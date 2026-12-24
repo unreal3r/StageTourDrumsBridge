@@ -6,6 +6,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: desktop-build-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: windows-latest
@@ -15,12 +18,20 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - run: dotnet publish StageTourDrumsBridge.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+      - name: Create update manifest
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content StageTourDrumsBridge.csproj -Raw)).Project.PropertyGroup.Version
+          $hash = (Get-FileHash publish/StageTourDrumsBridge.exe -Algorithm SHA256).Hash
+          @{version=$version;sha256=$hash} | ConvertTo-Json | Set-Content publish/update.json
       - uses: actions/upload-artifact@v4
         with:
           name: StageTourDrumsBridge-win-x64
-          path: publish/StageTourDrumsBridge.exe
+          path: |
+            publish/StageTourDrumsBridge.exe
+            publish/update.json
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -29,7 +40,27 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: StageTourDrumsBridge-win-x64
-      - name: Publish tagged release
+      - name: Publish versioned executable and update manifest
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" StageTourDrumsBridge.exe --repo "${{ github.repository }}" --generate-notes --prerelease
+          GH_REPO: ${{ github.repository }}
+          BUILD_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(jq -r .version update.json)
+          tag="desktop-v$version"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" StageTourDrumsBridge.exe --target "$BUILD_SHA" --title "Desktop $version" --notes "Experimental Windows desktop build." --prerelease
+          else
+            gh release download "$tag" --pattern StageTourDrumsBridge.exe --dir existing
+            if ! cmp -s StageTourDrumsBridge.exe existing/StageTourDrumsBridge.exe; then
+              echo "Version already published with different binary; bump version before publishing."
+              exit 0
+            fi
+          fi
+          if ! gh release view desktop-latest >/dev/null 2>&1; then
+            gh release create desktop-latest update.json --target "$BUILD_SHA" --title "Desktop update channel" --notes "Manifest for the in-app updater." --prerelease
+          else
+            gh release upload desktop-latest update.json --clobber
+          fi
