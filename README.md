@@ -2,7 +2,7 @@
 
 A low-latency Windows MIDI bridge for the Stage Tour drum kit, designed for Superior Drummer 3 and other MIDI-compatible drum instruments.
 
-**Current desktop version: 0.13.0 (experimental)**
+**Current desktop version: 0.14.0 (experimental)**
 
 Play your kit without Joystick Gremlin, vJoy, MJoy or loopMIDI running in the background. The bridge reads the physical controller in PC 2 mode and sends MIDI through Windows MIDI Services. A loopMIDI fallback is still available.
 
@@ -78,7 +78,13 @@ The included project uses SD3's default MIDI mapping with the additional low tom
 
 See the [SD3 setup guide](presets/SD3/README.md) for additional mapping details.
 
+## System tray and Windows startup (0.14.0)
+
+The tray icon is available whenever the desktop bridge runs. Double-click or choose Open application to restore it; Start bridge and Stop bridge control normal playback, and Exit shuts it down. Minimise to system tray and Close to system tray are separate opt-in preferences, off by default. Start with Windows is also opt-in: it registers the current published executable in the current user's Run registry key, without administrator privileges. Keep the executable in a permanent folder. Windows startup launches hidden to the tray and respects the existing auto-start playback preference. Disable and re-enable startup if the executable is moved. Actual Windows sign-in startup is subject to OS startup policy. Capture and update operations are guarded; the updater performs a real exit even when close-to-tray is enabled. Hidden windows skip live-kit rendering updates. Windows shell tray behavior and startup registration require hardware validation.
+
 ## Input accuracy (0.13.0)
+
+The original tester reported successful v0.13.0 hardware checks. Two reported sessions averaged 0.005 ms HID dispatch and 0.050–0.051 ms MIDI API calls, with three ambiguity-suppressed edges in one session and no retrigger filtering. Sessions differed in workload; these observations do not establish improved snare-roll accuracy or confirm suppressed hits were ghosts.
 
 The Direct HID decoder now has deterministic edge decoding and standalone regression tests, including all 1,048,576 two-report transitions of the 10-bit state space against the legacy decoder. GitHub Actions runs the tests before publishing. Default behavior is preserved. In Test mode, conservative mixed tom/cymbal decoding is an opt-in heuristic for cross-product ghost hits caused by shared color and qualifier bits. It can also suppress genuine simultaneous strikes, so compare against the default. Fully ambiguous simultaneous reports cannot be uniquely decoded. Optional per-pad retrigger filtering (0–50 ms, default 0) suppresses rising edges within the selected time after the last accepted strike; this can suppress real fast rolls. Both settings persist and apply to normal Direct HID playback even with Test mode collapsed; neither applies to acoustic tests or legacy polling. Stop to see ambiguity and filtered-edge counts. Replay HID CSV compares baseline and conservative decoding with the chosen filter offline, separates devices, and sends no MIDI. Replay assumes capture arrival times and does not establish physical strike ground truth. Velocity remains fixed; no artificial velocity estimation is introduced.
 
