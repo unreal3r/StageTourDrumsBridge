@@ -1,5 +1,12 @@
 $ErrorActionPreference = 'Stop'
 try {
+Write-Host 'Stage Tour Drums Bridge'
+Write-Host '[Enter] Play / diagnostics   [U] Check for updates'
+if ((Read-Host 'Choose') -eq 'u') {
+    & (Join-Path $PSScriptRoot 'Update.ps1')
+    Read-Host 'Press Enter to close; launch Start.cmd again to play'
+    return
+}
 Add-Type -TypeDefinition @'
 using System;
 using System.Diagnostics;
