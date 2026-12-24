@@ -18,6 +18,14 @@ internal sealed class KitView : Control {
   for(int i=0;i<9;i++){long n=Interlocked.Read(ref KitActivity.Counts[i]),t=Interlocked.Read(ref KitActivity.LastHit[i]);change|=n!=counts[i]||t!=last[i];counts[i]=n;last[i]=t;active|=connected&&t!=0&&now-t<Stopwatch.Frequency/5;}
   if(change||active||animating)Invalidate();animating=active;
  }
+ // Keep up to six digits exact; very long sessions use compact invariant notation.
+ internal static string FormatCounter(long n){
+  if(n<1000000)return n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+  double value=n;string[] units={"","K","M","B","T","Q","Qi"};
+  int unit=0;while(value>=1000&&unit<units.Length-1){value/=1000;unit++;}
+  if(Math.Round(value,1)>=1000&&unit<units.Length-1){value/=1000;unit++;}
+  return value.ToString("0.#",System.Globalization.CultureInfo.InvariantCulture)+units[unit];
+ }
  protected override void OnPaint(PaintEventArgs e){
   base.OnPaint(e);var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;g.Clear(Color.FromArgb(23,25,30));
   float scale=Math.Min(Width/610f,Height/300f);if(scale<=0)return;g.TranslateTransform((Width-610*scale)/2,(Height-300*scale)/2);g.ScaleTransform(scale,scale);
@@ -38,7 +46,16 @@ internal sealed class KitView : Control {
    using var center=new SolidBrush(Color.FromArgb(220,226,235));using var muted=new SolidBrush(Color.FromArgb(155,166,181));
    if(pedalShape){g.FillRectangle(fill,r);g.DrawRectangle(outline,r.X,r.Y,r.Width,r.Height);using var tread=new Pen(Color.FromArgb(120,130,143));for(int j=1;j<=4;j++)g.DrawLine(tread,r.Left+8,r.Top+j*8,r.Right-8,r.Top+j*8);}
    else{g.FillEllipse(fill,r);g.DrawEllipse(outline,r);using var inner=new Pen(Color.FromArgb(95,105,118));g.DrawEllipse(inner,r.X+7,r.Y+5,r.Width-14,r.Height-10);}
-   g.DrawString(counts[i].ToString(),titleFont,center,new RectangleF(p.X-40,p.Y-12,80,24),fmt);
+   string counter=FormatCounter(counts[i]);
+   // Measure against the actual instrument width, not the label area.
+   float available=w-10;
+   float fontSize=titleFont.Size;
+   using(var measureFormat=new StringFormat(StringFormat.GenericTypographic)){
+    float measured=g.MeasureString(counter,titleFont,PointF.Empty,measureFormat).Width;
+    if(measured>available)fontSize=Math.Max(5f,fontSize*available/measured);
+   }
+   using(var counterFont=new Font(titleFont.FontFamily,fontSize,FontStyle.Bold))
+    g.DrawString(counter,counterFont,center,new RectangleF(p.X-available/2,p.Y-12,available,24),fmt);
    g.DrawString(labels[i],labelFont,center,new RectangleF(p.X-62,r.Bottom+3,124,18),fmt);
   }
   using var footer=new SolidBrush(Color.FromArgb(150,160,174));
