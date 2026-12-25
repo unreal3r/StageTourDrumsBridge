@@ -2,7 +2,7 @@
 
 A low-latency Windows MIDI bridge for the Stage Tour drum kit, designed for Superior Drummer 3 and other MIDI-compatible drum instruments.
 
-**Current desktop version: 0.15.2 (experimental)**
+**Current desktop version: 0.15.3 (experimental)**
 
 Play your kit without Joystick Gremlin, vJoy, MJoy or loopMIDI running in the background. The bridge reads the physical controller in PC 2 mode and sends MIDI through Windows MIDI Services. A loopMIDI fallback is still available.
 
@@ -85,6 +85,10 @@ Use Stop to finish a session and view polling statistics. If the kit is not dete
 The included project uses SD3's default MIDI mapping with the additional low tom configured. A custom MIDI mapping preset is not required for this setup. Users need their own licensed Superior Drummer 3 and core sound library; no sample libraries are distributed here.
 
 See the [SD3 setup guide](presets/SD3/README.md) for additional mapping details.
+
+## MIDI endpoint recovery (0.15.3)
+
+Enable Automatically restore missing Stage Tour Native MIDI port to permit the bridge to recreate the previously selected native loopback during Direct HID startup if missing. The option is off by default, persists locally, and is available while waiting. The bridge waits at least eight seconds, checks the existing MIDI endpoint and Microsoft CLI list, then runs the existing create command once per missing-port attempt. It keeps polling for enumeration and resumes playback when the port appears. Stop and Start to retry a failed recovery; Setup can also create the port manually. No loopMIDI recovery, driver installation, service restarts, or changes to drum software are performed. The underlying Windows endpoint persistence issue is not resolved by this workaround. MIDI tools must be available on PATH.
 
 ## Development distribution (0.15.2)
 

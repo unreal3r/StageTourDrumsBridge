@@ -92,12 +92,16 @@ internal sealed class SetupWizard:Form {
   if(MessageBox.Show(this,"Run the Microsoft MIDI CLI to create and save the Stage Tour Native loopback endpoint? Existing endpoint configurations are not removed.","Create MIDI endpoint",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
   busy=true;back.Enabled=next.Enabled=cancel.Enabled=false;feedback.Text="Checking Microsoft MIDI CLI...";
   try{
-   string cli=FindCli();if(cli==null)throw new FileNotFoundException("midi.exe not found on PATH. Install Microsoft MIDI tools, then refresh.");
-   var result=await Task.Run(()=>RunCli(cli));
+   var result=await Task.Run(()=>EnsureNativePort());
    RefreshPorts();feedback.Text=ports.Items.Contains("Stage Tour Native")?"Native endpoint available.":result;
    if(ports.Items.Contains("Stage Tour Native"))ports.SelectedItem="Stage Tour Native";
   }catch(Exception ex){feedback.Text=ex.Message;}
   finally{busy=false;back.Enabled=page>0;next.Enabled=cancel.Enabled=true;}
+ }
+ internal static string EnsureNativePort(){
+  if(Bridge.FindPort("Stage Tour Native")>=0)return "Endpoint already available.";
+  string cli=FindCli();if(cli==null)throw new FileNotFoundException("midi.exe not found on PATH. Install Microsoft MIDI tools, then refresh.");
+  return RunCli(cli);
  }
  static string FindCli(){
   foreach(string entry in (Environment.GetEnvironmentVariable("PATH")??"").Split(Path.PathSeparator)){
