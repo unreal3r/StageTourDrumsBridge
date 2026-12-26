@@ -36,6 +36,13 @@ internal static class DecoderTests {
    wav.Position=0;var sample=WaveSample.Read(wav,48000);if(sample.Length!=2||sample[0]!=.5f||sample[1]!=-.25f)throw new Exception("Stereo WAV decoding");
    var bank=new float[10][];for(int i=0;i<10;i++)bank[i]=sample;var stereoMixer=new DrumMixer(48000,100,bank);stereoMixer.Hit(new DrumEvent(DrumPad.Snare,false));var pair=new float[2];stereoMixer.Render(pair,1);if(pair[0]!=.5f||pair[1]!=-.25f)throw new Exception("Stereo mixer channel preservation");
   }
+  foreach(int dpi in new[]{96,120,144,168,192,240,288}){
+   int D(int x)=>(int)Math.Round(x*dpi/96.0);
+   var m=new EditorMetrics(D(5),D(18),D(25),D(26),D(28),D(34),D(8));
+   int buttonBottom=m.Label+m.Gap+m.Combo+m.Gap+m.Label+m.Gap+m.Field+m.Gap+m.Button;
+   if(buttonBottom!=m.Group)throw new Exception("Editor group clips controls at "+dpi);
+   for(int slots=1;slots<=2;slots++){int lastBottom=m.Padding+m.Glyph+m.Gap+(slots-1)*(m.Group+m.Gap)+m.Group;if(lastBottom+m.Padding!=m.Card(slots))throw new Exception("Editor card clips at "+dpi);}
+  }
   Console.WriteLine("Decoder, virtual input, stereo mixer and WAV regression tests passed.");
  }
 }

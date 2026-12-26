@@ -10,5 +10,6 @@
   <Compile Include="../DrumInput.cs" Link="DrumInput.cs" />
   <Compile Include="../DrumMixer.cs" Link="DrumMixer.cs" />
   <Compile Include="../WaveSample.cs" Link="WaveSample.cs" />
+  <Compile Include="../EditorMetrics.cs" Link="EditorMetrics.cs" />
  </ItemGroup>
 </Project>

@@ -283,3 +283,6 @@ Settings are collapsed by default; playback mode hides incompatible rows. Double
 
 ### 0.18.4
 The custom kit editor follows the physical layout: three cymbals, four pads, two pedals, with both hi-hat articulations in one panel. It uses explicit DPI-aware card sizing instead of expanding table rows, restores a normal window rectangle within the monitor work area, and scrolls only when needed. The main header is excluded from the fixed-width form-label layout pass.
+
+### 0.18.5
+Editor layout uses shared pixel metrics, batched bounds updates and buffered containers; removes the editor's extra native combo painting pass. Master volume is a live 0–100% slider; individual preset volumes use 0–150% sliders. Layout arithmetic is covered by regression tests at 100–300% DPI. Windows visual verification is still required.

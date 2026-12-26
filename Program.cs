@@ -22,7 +22,7 @@ public sealed class BridgeWindow:Form {
  readonly Button settingsButton=new DarkButton();readonly FlowLayoutPanel settingsPanel=new FlowLayoutPanel();bool settingsOpen;
  readonly ComboBox soundKit=new DarkComboBox();readonly Button downloadKit=new DarkButton();bool preferAcoustic=true,refreshingKits;string chosenSound="";List<SoundPreset> customSounds=new List<SoundPreset>();readonly Button editSound=new DarkButton(),deleteSound=new DarkButton();
  readonly ComboBox drumOutput=new DarkComboBox();
- readonly NumericUpDown drumVolume=new NumericUpDown();
+ readonly VolumeSlider drumVolume=new VolumeSlider();
  WasapiTone.DrumRenderer drumAudio;
  readonly ComboBox devices=new DarkComboBox(), output=new DarkComboBox(),profilePicker=new DarkComboBox();
  readonly Button editProfile=new DarkButton(),newProfile=new DarkButton(),deleteProfile=new DarkButton();
@@ -68,7 +68,7 @@ public sealed class BridgeWindow:Form {
  var heading=new Label();heading.Text="Stage Tour Drums Bridge";heading.Font=new Font("Segoe UI",19,FontStyle.Bold);heading.AutoSize=true;var header=new FlowLayoutPanel{AutoSize=true,WrapContents=false};header.Controls.Add(heading);settingsButton.Text="Settings";settingsButton.AutoSize=true;header.Controls.Add(settingsButton);panel.Controls.Add(header);settingsButton.Click+=(s,e)=>{settingsOpen=!settingsOpen;settingsPanel.Visible=settingsOpen;testPanel.Visible=settingsOpen&&testMode.Checked;SetBusy(false);FitContent();};
  Row(panel,"Controller",devices,detect,refresh);detect.Text="Detect drum kit";refresh.Text="Refresh";
  standalone.Text="Standalone drums (no MIDI required)";standalone.AutoSize=true;panel.Controls.Add(standalone);
- Row(panel,"Audio output",drumOutput,drumVolume);drumOutput.DropDownStyle=ComboBoxStyle.DropDownList;drumOutput.Width=300;drumVolume.Minimum=0;drumVolume.Maximum=100;drumVolume.Value=70;drumVolume.Width=65;
+ Row(panel,"Audio output",drumOutput);Row(panel,"Volume",drumVolume);drumOutput.DropDownStyle=ComboBoxStyle.DropDownList;drumOutput.Width=300;drumVolume.Maximum=100;drumVolume.Value=70;drumVolume.Width=300;drumVolume.AccessibleName="Master volume";
  Row(panel,"Sound kit",soundKit,downloadKit);soundKit.DropDownStyle=ComboBoxStyle.DropDownList;soundKit.Width=250;downloadKit.Text="Download acoustic kit";downloadKit.Click+=(s,e)=>DownloadAcoustic();Row(panel,"",editSound,deleteSound);editSound.Text="Edit / duplicate kit";deleteSound.Text="Delete custom kit";editSound.Click+=(s,e)=>EditSound();deleteSound.Click+=(s,e)=>DeleteSound();
  Row(panel,"MIDI output",output,initializeMidi);initializeMidi.Text="Initialize MIDI";initializeMidi.Click+=(s,e)=>InitializeMidi();
  Row(panel,"MIDI profile",profilePicker,editProfile,newProfile,deleteProfile);profilePicker.DropDownStyle=ComboBoxStyle.DropDownList;profilePicker.Width=190;editProfile.Text="Edit";newProfile.Text="New";deleteProfile.Text="Delete";devices.DropDownStyle=output.DropDownStyle=ComboBoxStyle.DropDownList;devices.Width=110;output.Width=260;
@@ -330,7 +330,7 @@ public sealed class BridgeWindow:Form {
      bool actions=row.Controls.Contains(play);
      int height=Dip(actions?34:30);
      foreach(Control c in row.Controls){
-      if(c is ComboBox||c is NumericUpDown)height=Math.Max(height,c.Height);
+      if(c is ComboBox||c is NumericUpDown||c is VolumeSlider)height=Math.Max(height,c.Height);
      }
      foreach(Control c in row.Controls){
       if(c is Button b){
@@ -380,7 +380,7 @@ public sealed class BridgeWindow:Form {
   drumOutput.Enabled=drumVolume.Enabled=soundKit.Enabled=!locked&&standalone.Checked;
   downloadKit.Enabled=!locked&&standalone.Checked&&!SoundPack.FullInstalled;
   doubleKick.Enabled=!locked&&(standalone.Checked||directHid.Checked)&&!latencyTest.Checked;
-  drumOutput.Parent.Visible=soundKit.Parent.Visible=editSound.Parent.Visible=standalone.Checked;
+  drumOutput.Parent.Visible=drumVolume.Parent.Visible=soundKit.Parent.Visible=editSound.Parent.Visible=standalone.Checked;
   output.Parent.Visible=profilePicker.Parent.Visible=!standalone.Checked;
   settingsButton.Enabled=!locked;UpdateProfileButtons();UpdateSoundButtons();
   bool diagnosticsIdle=!locked&&!active;
