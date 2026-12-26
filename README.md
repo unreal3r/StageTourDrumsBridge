@@ -286,3 +286,6 @@ The custom kit editor follows the physical layout: three cymbals, four pads, two
 
 ### 0.18.5
 Editor layout uses shared pixel metrics, batched bounds updates and buffered containers; removes the editor's extra native combo painting pass. Master volume is a live 0–100% slider; individual preset volumes use 0–150% sliders. Layout arithmetic is covered by regression tests at 100–300% DPI. Windows visual verification is still required.
+
+### 0.18.6
+The custom kit editor starts a dedicated Direct HID and WASAPI preview session even when normal playback was stopped. Physical hits and Preview buttons share the same polyphonic mixer. Changes are prepared off the UI/render threads, then atomically replace the selected sample; active voices finish their original data. Volume, pitch and pan apply to subsequent hits. The editor stops input before audio on close; Save/Cancel retain normal preset semantics and restore prior playback intent. No MIDI is sent during audition. Preview errors retain the last working sound; hardware and Windows verification are required.

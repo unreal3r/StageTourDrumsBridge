@@ -43,6 +43,16 @@ internal static class DecoderTests {
    if(buttonBottom!=m.Group)throw new Exception("Editor group clips controls at "+dpi);
    for(int slots=1;slots<=2;slots++){int lastBottom=m.Padding+m.Glyph+m.Gap+(slots-1)*(m.Group+m.Gap)+m.Group;if(lastBottom+m.Padding!=m.Card(slots))throw new Exception("Editor card clips at "+dpi);}
   }
+  // Swapping a slot must not change the sample of a voice already in flight.
+  var liveBank=new float[10][];for(int i=0;i<10;i++)liveBank[i]=new float[]{.1f,.2f,.3f,.4f,.1f,.2f};
+  var liveMixer=new DrumMixer(48000,100,liveBank);var livePair=new float[2];
+  liveMixer.Hit(new DrumEvent(DrumPad.Snare,false));liveMixer.Render(livePair,1);
+  if(livePair[0]!=.1f||livePair[1]!=.2f)throw new Exception("Initial live sample");
+  liveMixer.ReplaceSample(0,new float[]{.2f,.1f});
+  liveMixer.Render(livePair,1);if(livePair[0]!=.3f||livePair[1]!=.4f)throw new Exception("Active voice sample changed");
+  liveMixer.Hit(new DrumEvent(DrumPad.Snare,false));liveMixer.Render(livePair,1);
+  if(Math.Abs(livePair[0]-.3f)>.00001f||Math.Abs(livePair[1]-.3f)>.00001f)throw new Exception("New voice does not use replacement");
+  liveMixer.Render(livePair,1);if(livePair[0]!=0||livePair[1]!=0)throw new Exception("Short replacement tail");
   Console.WriteLine("Decoder, virtual input, stereo mixer and WAV regression tests passed.");
  }
 }

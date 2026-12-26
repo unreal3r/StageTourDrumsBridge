@@ -10,11 +10,12 @@ internal sealed class DrumMixer {
  int pending,volume, dropped,stolen;
  internal int Dropped=>System.Threading.Volatile.Read(ref dropped);
  internal int Stolen=>System.Threading.Volatile.Read(ref stolen);
- struct Voice {internal int Sample,Position,Fade;internal bool Active;}
+ struct Voice {internal int Sample,Position,Fade;internal bool Active;internal float[] Data;}
  internal DrumMixer(int rate,int volume,float[][] recorded=null){
   this.rate=rate;Volume=volume;
   for(int i=0;i<10;i++){if(recorded!=null){samples[i]=recorded[i];continue;}var mono=Generate(i,rate);var stereo=new float[mono.Length*2];for(int j=0;j<mono.Length;j++)stereo[j*2]=stereo[j*2+1]=mono[j];samples[i]=stereo;}
  }
+ internal void ReplaceSample(int index,float[] stereo){if(index<0||index>=samples.Length||stereo==null||stereo.Length<2||stereo.Length%2!=0)throw new ArgumentException("Invalid stereo sample.");System.Threading.Volatile.Write(ref samples[index],stereo);}
  internal int Volume{get=>System.Threading.Volatile.Read(ref volume);set=>System.Threading.Volatile.Write(ref volume,Math.Clamp(value,0,100));}
  internal void Hit(DrumEvent e){
   if(System.Threading.Interlocked.Increment(ref pending)>256){System.Threading.Interlocked.Decrement(ref pending);System.Threading.Interlocked.Increment(ref dropped);return;}
@@ -28,17 +29,17 @@ internal sealed class DrumMixer {
    if(index==2||index==9)for(int i=0;i<voices.Length;i++)if(voices[i].Active&&voices[i].Sample==8&&voices[i].Fade==0)voices[i].Fade=Math.Max(1,rate/200);
    int slot=-1;for(int i=0;i<voices.Length;i++)if(!voices[i].Active){slot=i;break;}
    if(slot<0){slot=0;for(int i=1;i<voices.Length;i++)if(voices[i].Position>voices[slot].Position)slot=i;System.Threading.Interlocked.Increment(ref stolen);}
-   voices[slot]=new Voice{Active=true,Sample=index};
+   voices[slot]=new Voice{Active=true,Sample=index,Data=System.Threading.Volatile.Read(ref samples[index])};
   }
   Array.Clear(destination,0,frames*2);
   bool active=false;float gain=Volume/100f;
   for(int j=0;j<voices.Length;j++){
-   ref var v=ref voices[j];if(!v.Active)continue;active=true;var sample=samples[v.Sample];
+   ref var v=ref voices[j];if(!v.Active)continue;active=true;var sample=v.Data;
    for(int i=0;i<frames;i++){
-    if(v.Position>=sample.Length/2){v.Active=false;break;}
+    if(v.Position>=sample.Length/2){v.Active=false;v.Data=null;break;}
     float f=v.Fade>0?v.Fade/(float)Math.Max(1,rate/200):1;
     destination[i*2]+=sample[v.Position*2]*f;destination[i*2+1]+=sample[v.Position*2+1]*f;v.Position++;
-    if(v.Fade>0&&--v.Fade==0){v.Active=false;break;}
+    if(v.Fade>0&&--v.Fade==0){v.Active=false;v.Data=null;break;}
    }
   }
   for(int i=0;i<frames*2;i++)destination[i]=Math.Clamp(destination[i]*gain,-1f,1f);

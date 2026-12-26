@@ -18,6 +18,12 @@ internal sealed class SoundEditor:Form {
  readonly Panel[] cymbals=new Panel[3],pads=new Panel[4],pedals=new Panel[2];
  readonly string endpoint;readonly int master;
  WasapiTone.DrumRenderer preview;
+ HidSession previewInput;
+ readonly bool traditional,conservative;readonly int retriggerMs;readonly string identity;readonly Action<string> remember;
+ readonly System.Windows.Forms.Timer edits=new System.Windows.Forms.Timer{Interval=45},health=new System.Windows.Forms.Timer{Interval=500};
+ readonly int[] revisions=new int[10];readonly bool[] dirty=new bool[10];
+ bool ending,preparing;string inputStatus="";
+
  bool loading,arranging,layoutQueued;
  readonly Action<int>[] placeGroups=new Action<int>[10];
  readonly Action<int>[] placeCards=new Action<int>[9];
@@ -26,8 +32,8 @@ internal sealed class SoundEditor:Form {
  static readonly Color Surface=Color.FromArgb(35,39,47);
  static string BoundsFile=>Path.Combine(SoundPack.Root,"editor-window.txt");
  internal SoundPreset Result=>preset.Copy();
- internal SoundEditor(SoundPreset source,string endpoint,int master){
-  preset=source.Copy();this.endpoint=endpoint;this.master=master;
+ internal SoundEditor(SoundPreset source,string endpoint,int master,bool traditional,string identity,Action<string> remember,bool conservative,int retriggerMs){
+  preset=source.Copy();this.endpoint=endpoint;this.master=master;this.traditional=traditional;this.identity=identity;this.remember=remember;this.conservative=conservative;this.retriggerMs=retriggerMs;
   SuspendLayout();SetStyle(ControlStyles.OptimizedDoubleBuffer|ControlStyles.AllPaintingInWmPaint,true);
   Text="Custom drum kit";StartPosition=FormStartPosition.Manual;AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
   BackColor=Color.FromArgb(23,25,30);ForeColor=Color.FromArgb(231,235,242);Font=new Font("Segoe UI",10);
@@ -40,18 +46,19 @@ internal sealed class SoundEditor:Form {
   var save=Button("Save preset");var cancel=Button("Cancel");
   top.Controls.Add(save,2,0);top.Controls.Add(cancel,3,0);
   viewport.Dock=DockStyle.Fill;viewport.AutoScroll=true;viewport.Margin=Padding.Empty;canvas.Location=Point.Empty;viewport.Controls.Add(canvas);
-  feedback.AutoSize=true;feedback.Margin=new Padding(12,5,12,8);feedback.Text="Click an instrument or Preview to audition its sound.";
+  feedback.AutoSize=true;feedback.Margin=new Padding(12,5,12,8);feedback.Text="Opening live preview...";
   shell.Controls.Add(top,0,0);shell.Controls.Add(viewport,0,1);shell.Controls.Add(feedback,0,2);Controls.Add(shell);
   cymbals[0]=Card("Hi-hat",Color.Gold,0,2,8);cymbals[1]=Card("Crash",Color.DodgerBlue,0,3);cymbals[2]=Card("Ride",Color.MediumSeaGreen,0,4);
   pads[0]=Card("Snare",Color.IndianRed,1,0);pads[1]=Card("Tom 1",Color.Gold,1,5);pads[2]=Card("Tom 2",Color.DodgerBlue,1,6);pads[3]=Card("Tom 3",Color.MediumSeaGreen,1,7);
   pedals[0]=Card("Hi-hat pedal / Kick 2",Color.Gold,2,9);pedals[1]=Card("Kick",Color.Silver,2,1);
   foreach(var card in cymbals.Concat(pads).Concat(pedals))canvas.Controls.Add(card);
   save.Click+=(s,e)=>{try{preset.Name=name.Text.Trim();preset.Validate();foreach(var slot in preset.Slots)if(!File.Exists(slot.File))throw new FileNotFoundException("Missing sample: "+slot.File);DialogResult=DialogResult.OK;Close();}catch(Exception ex){feedback.Text=ex.Message;}};
-  cancel.Click+=(s,e)=>Close();FormClosed+=(s,e)=>{preview?.Dispose();preview=null;tips.Dispose();};
-  FormClosing+=(s,e)=>RememberBounds();
+  cancel.Click+=(s,e)=>Close();FormClosed+=(s,e)=>{StopPreview();tips.Dispose();};
+  FormClosing+=(s,e)=>{StopPreview();RememberBounds();};
   viewport.SizeChanged+=(s,e)=>QueueLayout();
   DpiChanged+=(s,e)=>BeginInvoke(new Action(()=>{laidDpi=-1;FitWindow(false);ArrangeCards();}));
-  Shown+=(s,e)=>{FitWindow(true);ArrangeCards();};
+  edits.Tick+=(s,e)=>ProcessEdits();health.Tick+=(s,e)=>CheckPreview();
+  Shown+=(s,e)=>{FitWindow(true);ArrangeCards();BeginInvoke(new Action(StartPreview));};
   RefreshSlots();ResumeLayout(true);
  }
  int Dip(int n)=>Math.Max(1,(int)Math.Round(n*DeviceDpi/96.0));
@@ -62,20 +69,20 @@ internal sealed class SoundEditor:Form {
   for(int j=0;j<indices.Length;j++){int i=indices[j];var group=new BufferedPanel();groups[j]=group;card.Controls.Add(group);
    var label=new Label{Text=indices.Length==2?SoundPreset.Labels[i]:"Sample",AutoSize=true,ForeColor=accent};group.Controls.Add(label);
    var combo=new StableDarkComboBox{DropDownStyle=ComboBoxStyle.DropDownList,DisplayMember="Label",MaxDropDownItems=20,IntegralHeight=true};Style(combo);samples[i]=combo;group.Controls.Add(combo);
-   combo.SelectedIndexChanged+=(s,e)=>{if(!loading&&combo.SelectedItem is Choice choice){preset.Slots[i].File=choice.Path;tips.SetToolTip(combo,choice.Label);}};
+   combo.SelectedIndexChanged+=(s,e)=>{if(!loading&&combo.SelectedItem is Choice choice){preset.Slots[i].File=choice.Path;tips.SetToolTip(combo,choice.Label);Changed(i);}};
    combo.DropDown+=(s,e)=>{int width=combo.Width;foreach(Choice choice in combo.Items)width=Math.Max(width,TextRenderer.MeasureText(choice.Label,combo.Font).Width+Dip(40));combo.DropDownWidth=Math.Min(width,Math.Max(combo.Width,Screen.FromControl(combo).WorkingArea.Width-Dip(40)));};
    NumericUpDown Number(int min,int max){var n=new NumericUpDown{Minimum=min,Maximum=max,TextAlign=HorizontalAlignment.Center};Style(n);group.Controls.Add(n);return n;}
    volumes[i]=new VolumeSlider{Maximum=150,Value=100,AccessibleName=SoundPreset.Labels[i]+" volume"};Style(volumes[i]);group.Controls.Add(volumes[i]);pitches[i]=Number(-12,12);pans[i]=Number(-100,100);
    var vl=new Label{Text="Volume",AutoSize=true};var pl=new Label{Text="Pitch",AutoSize=true};var pn=new Label{Text="Pan",AutoSize=true};
    group.Controls.Add(vl);group.Controls.Add(pl);group.Controls.Add(pn);
-   volumes[i].ValueChanged+=(s,e)=>{if(!loading)preset.Slots[i].Volume=(int)volumes[i].Value;};
-   pitches[i].ValueChanged+=(s,e)=>{if(!loading)preset.Slots[i].Pitch=(int)pitches[i].Value;};
-   pans[i].ValueChanged+=(s,e)=>{if(!loading)preset.Slots[i].Pan=(int)pans[i].Value;};
+   volumes[i].ValueChanged+=(s,e)=>{if(!loading){preset.Slots[i].Volume=(int)volumes[i].Value;Changed(i);}};
+   pitches[i].ValueChanged+=(s,e)=>{if(!loading){preset.Slots[i].Pitch=(int)pitches[i].Value;Changed(i);}};
+   pans[i].ValueChanged+=(s,e)=>{if(!loading){preset.Slots[i].Pan=(int)pans[i].Value;Changed(i);}};
    var hear=Button("Preview");var import=Button("Import");var reset=Button("Reset");
    group.Controls.Add(hear);group.Controls.Add(import);group.Controls.Add(reset);
    hear.Click+=(s,e)=>Audition(i);
-   import.Click+=(s,e)=>{using var f=new OpenFileDialog{Filter="WAV audio (*.wav)|*.wav"};if(f.ShowDialog(this)!=DialogResult.OK)return;try{preset.Slots[i].File=SoundPreset.Import(f.FileName);RefreshSlots();feedback.Text="Imported.";}catch(Exception ex){feedback.Text=ex.Message;}};
-   reset.Click+=(s,e)=>{preset.Slots[i]=SoundPreset.Factory("medium").Slots[i];RefreshSlots();};
+   import.Click+=(s,e)=>{using var f=new OpenFileDialog{Filter="WAV audio (*.wav)|*.wav"};if(f.ShowDialog(this)!=DialogResult.OK)return;try{preset.Slots[i].File=SoundPreset.Import(f.FileName);RefreshSlots();Changed(i);}catch(Exception ex){feedback.Text=ex.Message;}};
+   reset.Click+=(s,e)=>{preset.Slots[i]=SoundPreset.Factory("medium").Slots[i];RefreshSlots();Changed(i);};
    placeGroups[i]=w=>{
     // One shared set of metrics drives both parent height and child bounds.
     var m=Metrics();int gap=m.Gap,col=(w-gap*2)/3;
@@ -173,5 +180,54 @@ internal sealed class SoundEditor:Form {
  }
  sealed record Choice(string Path){public string Label=>System.IO.Path.GetFileNameWithoutExtension(Path);}
  void RefreshSlots(){loading=true;try{var files=SoundPreset.Samples();for(int i=0;i<10;i++){var combo=samples[i];var slot=preset.Slots[i];combo.BeginUpdate();try{combo.Items.Clear();foreach(var f in files.Append(slot.File).Where(x=>!String.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase))combo.Items.Add(new Choice(f));for(int n=0;n<combo.Items.Count;n++)if(((Choice)combo.Items[n]).Path==slot.File){combo.SelectedIndex=n;break;}tips.SetToolTip(combo,System.IO.Path.GetFileNameWithoutExtension(slot.File));}finally{combo.EndUpdate();}volumes[i].Value=slot.Volume;pans[i].Value=slot.Pan; pitches[i].Value=slot.Pitch;}}finally{loading=false;}}
- void Audition(int i){try{preview?.Dispose();preview=null;preview=new WasapiTone.DrumRenderer(endpoint,master,true,false,preset.Copy());var pad=i==8?DrumPad.HiHat:i==9?DrumPad.Pedal:(DrumPad)i;preview.Hit(new DrumEvent(pad,i==8));feedback.Text="Preview: "+SoundPreset.Labels[i];}catch(Exception ex){feedback.Text=ex.Message;}}
+ void Post(Action action){if(ending||IsDisposed||!IsHandleCreated)return;try{BeginInvoke(new Action(()=>{if(!ending&&!IsDisposed)action();}));}catch(InvalidOperationException){}}
+ void StartPreview(){
+  if(ending||preview!=null)return;
+  try{
+   preview=new WasapiTone.DrumRenderer(endpoint,master,true,false,preset.Copy());
+   var renderer=preview;
+   inputStatus="Waiting for physical kit; Preview buttons also work.";
+   feedback.Text=inputStatus;
+   try{previewInput=new HidSession("",traditional,message=>Post(()=>{inputStatus=message;feedback.Text=inputStatus;}),null,identity,id=>Post(()=>remember?.Invoke(id)),MidiProfile.Default(),conservative,retriggerMs,renderer.Hit);}
+   catch(Exception ex){inputStatus="Physical input unavailable: "+ex.Message+" — Preview buttons remain available.";feedback.Text=inputStatus;}
+   health.Start();
+  }catch(Exception ex){feedback.Text="Preview audio unavailable: "+ex.Message;}
+ }
+ void Changed(int i){if(ending)return;revisions[i]++;dirty[i]=true;edits.Start();}
+ async void ProcessEdits(){
+  if(ending||preparing)return;
+  edits.Stop();if(preview==null){StartPreview();if(preview==null)return;}
+  var renderer=preview;int rate=renderer.SampleRate;
+  var pending=new System.Collections.Generic.List<(int Index,int Revision,SoundSlot Slot)>();
+  for(int i=0;i<10;i++)if(dirty[i]){dirty[i]=false;pending.Add((i,revisions[i],preset.Slots[i].Copy()));}
+  if(pending.Count==0)return;
+  preparing=true;
+  try{
+   // Disk IO and resampling stay off both the audio callback and the UI thread.
+   foreach(var edit in pending){
+    try{
+     var data=await System.Threading.Tasks.Task.Run(()=>SoundPreset.ReadSlot(edit.Slot,rate));
+     if(ending||preview!=renderer)return;
+     if(revisions[edit.Index]!=edit.Revision)continue;
+     renderer.ReplaceSample(edit.Index,data);
+     feedback.Text=inputStatus+" — "+SoundPreset.Labels[edit.Index]+" updated.";
+    }catch(Exception ex){if(!ending&&revisions[edit.Index]==edit.Revision)feedback.Text="Could not preview "+SoundPreset.Labels[edit.Index]+": "+ex.Message+" (previous sound retained).";}
+   }
+  }finally{preparing=false;if(!ending&&dirty.Any(x=>x))edits.Start();}
+ }
+ void CheckPreview(){
+  if(ending)return;
+  if(preview?.Error is string error){health.Stop();previewInput?.Dispose();previewInput=null;preview.Dispose();preview=null;feedback.Text="Preview stopped: "+error+" — click Preview to retry.";return;}
+  if(previewInput!=null&&previewInput.IsDisposed){previewInput.Dispose();previewInput=null;inputStatus="Physical input stopped — Preview buttons remain available.";feedback.Text=inputStatus;}
+ }
+ void Audition(int i){
+  try{
+   if(preview==null)StartPreview();if(preview==null)return;
+   // If the user clicks immediately after editing, apply that slot synchronously
+   // before auditioning; normal physical hits use the asynchronous prepared bank.
+   if(dirty[i]||preparing){var data=SoundPreset.ReadSlot(preset.Slots[i].Copy(),preview.SampleRate);preview.ReplaceSample(i,data);dirty[i]=false;revisions[i]++;}
+   var pad=i==8?DrumPad.HiHat:i==9?DrumPad.Pedal:(DrumPad)i;preview.Hit(new DrumEvent(pad,i==8));feedback.Text="Preview: "+SoundPreset.Labels[i];
+  }catch(Exception ex){feedback.Text=ex.Message;}
+ }
+ void StopPreview(){if(ending)return;ending=true;edits.Stop();health.Stop();edits.Dispose();health.Dispose();previewInput?.Dispose();previewInput=null;preview?.Dispose();preview=null;}
 }

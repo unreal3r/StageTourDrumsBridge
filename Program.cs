@@ -254,7 +254,7 @@ public sealed class BridgeWindow:Form {
   if(operationBusy||capture!=null)return;
   var source=SelectedSound();if(source==null)return;bool custom=customSounds.Exists(x=>x.Name==source.Name);source=source.Copy();if(!custom)source.Name="Custom "+DateTime.Now.ToString("yyyyMMdd-HHmmss");
   string original=source.Name;bool resume=PausePlayback();operationBusy=true;SetBusy(true);stop.Enabled=false;
-  try{using var editor=new SoundEditor(source,(drumOutput.SelectedItem as WasapiTone.Device)?.Id,(int)drumVolume.Value);if(editor.ShowDialog(this)!=DialogResult.OK)return;var p=editor.Result;
+  try{using var editor=new SoundEditor(source,(drumOutput.SelectedItem as WasapiTone.Device)?.Id,(int)drumVolume.Value,traditional.Checked,kitIdentity,id=>{kitIdentity=id;SaveSettings();},conservative.Checked,(int)retrigger.Value);if(editor.ShowDialog(this)!=DialogResult.OK)return;var p=editor.Result;
    if(p.Name=="Generated test sounds"||p.Name.StartsWith("Big Rusty — ",StringComparison.OrdinalIgnoreCase)||customSounds.Exists(x=>String.Equals(x.Name,p.Name,StringComparison.OrdinalIgnoreCase)&&(!custom||x.Name!=original)))throw new InvalidOperationException("Choose a unique custom preset name.");
    var next=new List<SoundPreset>(customSounds);if(custom)next.RemoveAll(x=>x.Name==original);next.Add(p);SoundPreset.Save(next);customSounds=next;chosenSound=p.Name;preferAcoustic=true;RefreshSoundKits();SaveSettings();
   }catch(Exception ex){status.Text="Sound preset: "+ex.Message;AppendLog(status.Text);}finally{operationBusy=false;SetBusy(false);FitContent();ResumePlayback(resume);}
