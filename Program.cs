@@ -119,7 +119,7 @@ public sealed class BridgeWindow:Form {
    if(choice==DialogResult.Cancel)return;if(choice==DialogResult.Yes)port=available;
   }
   bool resume=PausePlayback();operationBusy=true;SetBusy(true);stop.Enabled=false;
-  try{if(standalone.Checked)BeginDrumAudio();using var window=new VirtualKitWindow(SelectedProfile,port,drumAudio==null?null:new Action<DrumEvent>(drumAudio.Hit),!latencyTest.Checked&&adaptive.Checked);window.ShowDialog(this);}
+  try{if(standalone.Checked)BeginDrumAudio();using var window=new VirtualKitWindow(SelectedProfile,port,drumAudio==null?null:new Action<DrumEvent>(drumAudio.Hit));window.ShowDialog(this);}
   catch(Exception ex){status.Text="Virtual kit: "+ex.Message;AppendLog(status.Text);}
   finally{EndDrumAudio();operationBusy=false;SetBusy(false);RefreshTray();ResumePlayback(resume);}
  }
@@ -220,7 +220,7 @@ public sealed class BridgeWindow:Form {
  }
  if(standalone.Checked&&!latencyTest.Checked)requested=true;
  detecting=diagnosing=false;SaveSettings();
- int generation=++sessionGeneration;try{BeginTone();if(standalone.Checked&&!latencyTest.Checked)BeginDrumAudio();hidPlayback=new HidSession(latencyTest.Checked?"":sessionOutput,traditional.Checked,text=>PostUi(()=>{if(generation==sessionGeneration)status.Text=latencyTest.Checked?"Latency test: "+text:text;}),tone==null?null:new Action(tone.Hit),latencyTest.Checked?"":kitIdentity,name=>PostUi(()=>{if(generation==sessionGeneration&&!latencyTest.Checked){kitIdentity=name;SaveSettings();}}),latencyTest.Checked?MidiProfile.Default():SelectedProfile.Snapshot(),!latencyTest.Checked&&conservative.Checked,latencyTest.Checked?0:(int)retrigger.Value,drumAudio==null?null:new Action<DrumEvent>(drumAudio.Hit));SetBusy(true);}
+ int generation=++sessionGeneration;try{BeginTone();if(standalone.Checked&&!latencyTest.Checked)BeginDrumAudio();hidPlayback=new HidSession(latencyTest.Checked?"":sessionOutput,traditional.Checked,text=>PostUi(()=>{if(generation==sessionGeneration)status.Text=latencyTest.Checked?"Latency test: "+text:text;}),tone==null?null:new Action(tone.Hit),latencyTest.Checked?"":kitIdentity,name=>PostUi(()=>{if(generation==sessionGeneration&&!latencyTest.Checked){kitIdentity=name;SaveSettings();}}),latencyTest.Checked?MidiProfile.Default():SelectedProfile.Snapshot(),!latencyTest.Checked&&conservative.Checked,latencyTest.Checked?0:(int)retrigger.Value,drumAudio==null?null:new Action<DrumEvent>(drumAudio.Hit),!latencyTest.Checked&&adaptive.Checked);SetBusy(true);}
  catch(Exception ex){EndTone();EndDrumAudio();if(standalone.Checked)requested=false;status.Text="Start failed: "+ex.Message.Split('\n')[0];AppendLog(ex.Message);nextRetry=DateTime.UtcNow.AddSeconds(2);SetBusy(requested); }
  }
  async void InitializeMidi(){
