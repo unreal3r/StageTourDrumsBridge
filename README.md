@@ -2,7 +2,7 @@
 
 A low-latency Windows MIDI bridge for the Stage Tour drum kit, designed for Superior Drummer 3 and other MIDI-compatible drum instruments.
 
-**Current desktop version: 0.16.1 (experimental)**
+**Current desktop version: 0.16.2 (experimental)**
 
 Play your kit without Joystick Gremlin, vJoy, MJoy or loopMIDI running in the background. The bridge reads the physical controller in PC 2 mode and sends MIDI through Windows MIDI Services. A loopMIDI fallback is still available.
 
@@ -86,6 +86,10 @@ The included project uses SD3's default MIDI mapping with the additional low tom
 
 See the [SD3 setup guide](presets/SD3/README.md) for additional mapping details.
 
+## Manual MIDI initialization (0.16.2)
+
+Click Initialize MIDI next to the MIDI output selector when Stage Tour Native is missing. This explicit action checks the existing port, uses the installed Microsoft MIDI CLI to list and create the native endpoint only if absent, and waits up to ten seconds for Windows to expose it. It selects and saves the native output when available; click Start afterward. No automatic endpoint creation or idle MIDI polling is performed. Existing recovery checkbox settings are ignored. Refresh still enumerates existing ports, and normal hardware reconnect behavior remains. Initialization does not install drivers or restart services. If it fails, the status and Test mode log report the error.
+
 ## Recovery and updater fix (0.16.1)
 
 Opted-in native MIDI recovery now runs while idle as well as while waiting for Direct HID playback, without requiring Start. Update is available while waiting for a missing port (except during an active recovery command). The updater accepts renamed published executables and preserves their path; Windows startup does too. Recovery errors remain visible, and the CLI list is searched without truncation. Existing versions with the filename restriction need a one-time manual update if renamed. Windows endpoint persistence and actual recovery remain hardware/system validation items.
@@ -93,10 +97,6 @@ Opted-in native MIDI recovery now runs while idle as well as while waiting for D
 ## Virtual kit and shared input mapping (0.16.0)
 
 Stop physical playback and open Virtual kit. Click the pads or use A/S/D/F for snare and toms, Q/W/E for cymbals, Space for kick, and Shift for an open hi-hat (release closes it). The pedal shape or Toggle hi-hat button toggles the virtual pedal. Simulate 16 hits generates 16 snare strikes plus four kicks. The virtual session can run without MIDI or hardware (visual only), or send the selected profile to an available MIDI endpoint. It never runs concurrently with physical playback. The platform-neutral DrumInput contract and note mapping are shared by both physical paths and virtual input, with regression tests. Built-in audio is not yet implemented; macOS and YARG remain future work.
-
-## MIDI endpoint recovery (0.15.3)
-
-Enable Automatically restore missing Stage Tour Native MIDI port to permit the bridge to recreate the previously selected native loopback during Direct HID startup if missing. The option is off by default, persists locally, and is available while waiting. The bridge waits at least eight seconds, checks the existing MIDI endpoint and Microsoft CLI list, then runs the existing create command once per missing-port attempt. It keeps polling for enumeration and resumes playback when the port appears. Stop and Start to retry a failed recovery; Setup can also create the port manually. No loopMIDI recovery, driver installation, service restarts, or changes to drum software are performed. The underlying Windows endpoint persistence issue is not resolved by this workaround. MIDI tools must be available on PATH.
 
 ## Development distribution (0.15.2)
 
