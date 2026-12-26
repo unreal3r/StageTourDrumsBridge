@@ -271,3 +271,6 @@ The executable is generated in publish. GitHub Actions builds Windows artifacts 
 ## About
 
 Unofficial community project, not affiliated with Stage Tour, Toontrack or Microsoft. Feedback and hardware test results are welcome via [GitHub Issues](https://github.com/unreal3r/StageTourDrumsBridge/issues).
+
+### Custom sound kits (0.18.1)
+Upgrade the Big Rusty library to retain all 63 recordings. The old hard kit remains usable until upgrade; Medium becomes the default after upgrade. Edit / duplicate kit allows per-articulation sample selection, WAV import, preview, gain, stereo balance and pitch. Custom kits are saved locally; stop playback before editing. The full library remains separate from executable updates. Additional downloadable packs are planned for 0.18.2; compatible WAVs from other packs can be imported now.

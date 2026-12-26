@@ -9,7 +9,7 @@ internal sealed partial class WasapiTone {
   readonly ManualResetEvent stop=new ManualResetEvent(false),ready=new ManualResetEvent(false);
   readonly Thread worker;
   readonly string endpoint;readonly bool lowLatency;
-  readonly int volume;readonly bool acoustic;
+  readonly int volume;readonly bool acoustic;readonly SoundPreset preset;
   volatile DrumMixer mixer;
   volatile string error;
   int disposed;
@@ -17,8 +17,8 @@ internal sealed partial class WasapiTone {
   internal string Error=>error;
   internal string Details{get;private set;}="";
   internal string Summary=>Details+FormattableString.Invariant($"; callbacks {Interlocked.Read(ref callbacks)}; dropped events {mixer?.Dropped??0}; stolen voices {mixer?.Stolen??0}; error {error??"none"}");
-  internal DrumRenderer(string endpoint,int volume,bool lowLatency,bool acoustic=false){
-   this.endpoint=endpoint;this.volume=volume;this.lowLatency=lowLatency;this.acoustic=acoustic;
+  internal DrumRenderer(string endpoint,int volume,bool lowLatency,bool acoustic=false,SoundPreset preset=null){
+   this.endpoint=endpoint;this.volume=volume;this.lowLatency=lowLatency;this.acoustic=acoustic;this.preset=preset?.Copy();
    worker=new Thread(Run){IsBackground=true,Name="WASAPI drum renderer"};worker.SetApartmentState(ApartmentState.MTA);worker.Start();
    if(!ready.WaitOne(8000)){Dispose();throw new InvalidOperationException("Drum audio initialization timed out.");}
    if(error!=null){string message=error;Dispose();throw new InvalidOperationException(message);}
@@ -46,7 +46,7 @@ internal sealed partial class WasapiTone {
     iid=typeof(IRender).GUID;Check(client.GetService(ref iid,out obj),"Render service");render=(IRender)obj;
     IntPtr active=IntPtr.Zero;uint actual=0;try{client.GetCurrentSharedModeEnginePeriod(out active,out actual);}finally{if(active!=IntPtr.Zero)Marshal.FreeCoTaskMem(active);}
     Details=FormattableString.Invariant($"Drum audio: {(low?"low-latency shared":"shared")}; {rate} Hz, {channels} channels, {bits} bit; buffer {capacity*1000.0/rate:F2} ms; engine period {(actual==0?"unknown":(actual*1000.0/rate).ToString("F2")+" ms")}")+fallback;
-    var mix=new DrumMixer(rate,volume,acoustic?SoundPack.Load(rate):null);mixer=mix;Details+=acoustic?"; Big Rusty acoustic samples":"; generated test sounds";var stereo=new float[checked((int)capacity*2)];var block=new byte[checked((int)capacity*align)];
+    var mix=new DrumMixer(rate,volume,preset!=null?preset.Bank(rate):acoustic?SoundPack.Load(rate):null);mixer=mix;Details+=preset!=null?"; "+preset.Name:acoustic?"; Big Rusty acoustic samples":"; generated test sounds";var stereo=new float[checked((int)capacity*2)];var block=new byte[checked((int)capacity*align)];
     Check(render.GetBuffer(capacity,out IntPtr ptr),"Prime buffer");Check(render.ReleaseBuffer(capacity,2),"Prime silence");
     mmcss=AvSetMmThreadCharacteristics("Pro Audio",out _);Check(client.Start(),"Start audio");started=true;ready.Set();
     WaitHandle[] handles={stop,audio};
