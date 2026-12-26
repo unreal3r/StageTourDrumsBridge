@@ -25,7 +25,7 @@ internal sealed class SoundEditor:Form {
   void Style(Control c){c.BackColor=Color.FromArgb(35,39,47);c.ForeColor=ForeColor;if(c is Button b){b.FlatStyle=FlatStyle.Flat;b.AutoSize=true;}if(c is ComboBox cb){cb.DropDownStyle=ComboBoxStyle.DropDownList;cb.Width=390;}}
   name.Text=preset.Name;name.Width=390;instrument.Items.AddRange(SoundPreset.Labels);sample.DisplayMember="Label";
   volume.Minimum=0;volume.Maximum=150;pan.Minimum=-100;pan.Maximum=100;pitch.Minimum=-12;pitch.Maximum=12;
-  var import=new DarkButton{Text="Import WAV"},hear=new DarkButton{Text="Preview"},reset=new DarkButton{Text="Reset instrument"},save=new DarkButton{Text="Save preset"},cancel=new DarkButton{Text="Cancel"};
+  DarkButton import=new DarkButton{Text="Import WAV"},hear=new DarkButton{Text="Preview"},reset=new DarkButton{Text="Reset instrument"},save=new DarkButton{Text="Save preset"},cancel=new DarkButton{Text="Cancel"};
   foreach(var c in new Control[]{name,instrument,sample,volume,pan,pitch,import,hear,reset,save,cancel})Style(c);
   Row("Kit name",name);Row("Instrument",instrument);Row("Sample",sample);Row("",import,hear,reset);Row("Volume %",volume);Row("Pan L / R",pan);Row("Pitch (st)",pitch);Row("",save,cancel);
   feedback.AutoSize=true;feedback.MaximumSize=new Size(570,0);body.Controls.Add(feedback);
