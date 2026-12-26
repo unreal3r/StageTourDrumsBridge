@@ -12,5 +12,11 @@
   <Compile Include="../WaveSample.cs" Link="WaveSample.cs" />
   <Compile Include="../EditorMetrics.cs" Link="EditorMetrics.cs" />
   <Compile Include="../SliderRange.cs" Link="SliderRange.cs" />
+  <Compile Include="../MidiProfile.cs" Link="MidiProfile.cs" />
+  <Compile Include="../HidOptions.cs" Link="HidOptions.cs" />
+  <Compile Include="../SoundPreset.cs" Link="SoundPreset.cs" />
+  <Compile Include="../SoundPack.cs" Link="SoundPack.cs" />
+  <Compile Include="../SoundCatalog.cs" Link="SoundCatalog.cs" />
+  <Compile Include="../HidReplay.cs" Link="HidReplay.cs" />
  </ItemGroup>
 </Project>

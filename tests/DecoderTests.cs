@@ -72,6 +72,17 @@ internal static class DecoderTests {
    for(int n=range.Minimum;n<=range.Maximum;n++)if(range.At(range.Fraction(n))!=n)throw new Exception("Slider round trip");
    if(range.Minimum<0&&(range.At(.5)!=0||range.Fraction(0)!=.5))throw new Exception("Slider center");
   }
+  var config=new HidOptions(profile:new MidiProfile{Channel=16},conservative:true,retriggerMs:999,adaptive:true);
+  if(config.RetriggerMs!=50||!config.Adaptive||!config.Conservative||config.Profile.Message(38,100)!=0x64269Fu)throw new Exception("HID configuration");
+  var inputProfile=new MidiProfile();var configCopy=new HidOptions(profile:inputProfile);inputProfile.Notes[0]=0;if(configCopy.Profile.Notes[0]!=38)throw new Exception("HID profile snapshot");
+  var slugs=new System.Collections.Generic.HashSet<string>();foreach(var pack in SoundCatalog.Packs){
+   if(!slugs.Add(pack.Slug)||pack.Hash.Length!=64||Convert.FromHexString(pack.Hash).Length!=32||pack.Count<=0||pack.MB<=0||(pack.FullKit&&pack.Map.Length!=10))throw new Exception("Invalid sound catalog "+pack.Name);
+  }
+  var preset=new SoundPreset{Name="Test"};foreach(var slot in preset.Slots)slot.File="test.wav";preset.Validate();var copied=preset.Copy();copied.Slots[0].Pitch=12;if(preset.Slots[0].Pitch!=0)throw new Exception("Preset copy");
+  string replayPath=System.IO.Path.GetTempFileName();try{
+   System.IO.File.WriteAllText(replayPath,"arrival_ms,device,report_index,report_count,gap_ms,hex\n0,1,0,1,0,0028000100\n1,1,0,1,1,002A020100\n2,1,0,1,1,0002020000\n3,1,0,1,1,0000000000\n");
+   string replay=HidReplay.Compare(replayPath,0);if(!replay.Contains("Yellow tom: 1 baseline / 0 conservative / 0 adaptive"))throw new Exception("Replay ghost suppression: "+replay);
+  }finally{System.IO.File.Delete(replayPath);}
   Console.WriteLine("Decoder, virtual input, stereo mixer and WAV regression tests passed.");
  }
 }

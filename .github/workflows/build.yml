@@ -1,8 +1,10 @@
 name: Windows build
 on:
   push:
-    branches: [main]
+    branches: [main, 'stability-*']
     tags: ['v1.0.0']
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,8 +19,15 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
-      - name: Run decoder regression tests
+      - name: Compile complete Windows application
+        run: dotnet build StageTourDrumsBridge.csproj -c Release -p:BridgeEdition=Lightweight
+      - name: Run regression tests
         run: dotnet run --project tests/DecoderTests.csproj -c Release
+      - name: Check version consistency
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content StageTourDrumsBridge.csproj -Raw)).SelectSingleNode('/Project/PropertyGroup/Version').InnerText.Trim()
+          if ((Get-Content Bridge.cs -Raw) -notmatch ('Version\s*=\s*"' + [regex]::Escape($version) + '"')) { throw 'Bridge and project versions differ' }
       - name: Publish lightweight edition
         run: dotnet publish StageTourDrumsBridge.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:BridgeEdition=Lightweight -o lightweight
       - name: Publish compressed standalone edition
