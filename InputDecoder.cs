@@ -13,7 +13,7 @@ internal sealed class InputDecoder {
  internal void Seed(uint bits){Reset();held=adaptive?Resolve(bits):Active(bits);previous=bits;}
  internal static byte Active(uint bits){byte result=0;for(int i=0;i<8;i++)if((bits&Masks[i])==Masks[i])result|=(byte)(1<<i);return result;}
  internal byte Step(uint bits,byte detail=0){
-  if(adaptive){byte next=Resolve(bits);byte rising=(byte)(next&~held);byte raw=Active(bits);if((bits&(Cymbal|Tom))==(Cymbal|Tom)&&(bits&Colors)!=0){AmbiguousReports++;for(int i=2;i<8;i++)if((raw&~next&(1<<i))!=0&&(Active(previous)&(1<<i))==0)SuppressedEdges++;}held=next;previous=bits;return rising;}
+  if(adaptive){byte next=Resolve(bits);byte adaptiveRising=(byte)(next&~held);byte raw=Active(bits);if((bits&(Cymbal|Tom))==(Cymbal|Tom)&&(bits&Colors)!=0){AmbiguousReports++;for(int i=2;i<8;i++)if((raw&~next&(1<<i))!=0&&(Active(previous)&(1<<i))==0)SuppressedEdges++;}held=next;previous=bits;return adaptiveRising;}
   byte active=Active(bits),rising=(byte)(active&~held);
   blocked&=active;
   uint colors=bits&Colors;
