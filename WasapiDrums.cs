@@ -23,6 +23,7 @@ internal sealed partial class WasapiTone {
    if(!ready.WaitOne(8000)){Dispose();throw new InvalidOperationException("Drum audio initialization timed out.");}
    if(error!=null){string message=error;Dispose();throw new InvalidOperationException(message);}
   }
+  internal void SetVolume(int value){if(mixer!=null)mixer.Volume=value;}
   internal void Hit(DrumEvent e){if(error!=null)throw new InvalidOperationException(error);if(Volatile.Read(ref disposed)==0)mixer?.Hit(e);}
   void Run(){
    IEnum en=null;IDevice device=null;IClient client=null;IRender render=null;IntPtr format=IntPtr.Zero,mmcss=IntPtr.Zero;bool started=false;

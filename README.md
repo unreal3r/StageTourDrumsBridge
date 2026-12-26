@@ -274,3 +274,6 @@ Unofficial community project, not affiliated with Stage Tour, Toontrack or Micro
 
 ### Custom sound kits (0.18.1)
 Upgrade the Big Rusty library to retain all 63 recordings. The old hard kit remains usable until upgrade; Medium becomes the default after upgrade. Edit / duplicate kit allows per-articulation sample selection, WAV import, preview, gain, stereo balance and pitch. Custom kits are saved locally; stop playback before editing. The full library remains separate from executable updates. Additional downloadable packs are planned for 0.18.2; compatible WAVs from other packs can be imported now.
+
+### Session-aware controls (0.18.2)
+Playback settings now pause and restart the active session automatically. Kit and MIDI editors and virtual kit resume playback on closure if it was active before. Master volume updates the live mixer. Update and Initialize MIDI stop playback and leave it stopped. Sound library downloads keep the current renderer playing; choose the new preset when ready. Controls for incompatible modes and advanced diagnostics remain disabled where appropriate. No automatic MIDI creation.
