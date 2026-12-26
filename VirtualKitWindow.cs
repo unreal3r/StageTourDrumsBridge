@@ -14,19 +14,20 @@ internal sealed class VirtualKitWindow:Form {
  readonly System.Windows.Forms.Timer tick=new System.Windows.Forms.Timer{Interval=15};
  readonly MidiProfile profile;
  readonly VirtualInput input;
+ readonly Action<DrumEvent> drums;
  readonly int[] sounding=new int[8];
  readonly long[] off=new long[8];
  IntPtr midi;
  int rollRemaining;
  long nextRoll,hits;
  bool failed,ended;
- internal VirtualKitWindow(MidiProfile profile,string output){
-  this.profile=profile.Snapshot();input=new VirtualInput(Receive);
+ internal VirtualKitWindow(MidiProfile profile,string output,Action<DrumEvent> drums=null){
+  this.drums=drums;this.profile=profile.Snapshot();input=new VirtualInput(Receive);
   Text="Virtual drum kit";StartPosition=FormStartPosition.CenterParent;AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
   ClientSize=new Size(650,430);MinimumSize=new Size(420,330);KeyPreview=true;
   BackColor=Color.FromArgb(23,25,30);ForeColor=Color.FromArgb(231,235,242);Font=new Font("Segoe UI",10);
   var top=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,FlowDirection=FlowDirection.TopDown,WrapContents=false,Padding=new Padding(10)};
-  status.AutoSize=true;status.Text=output==null?"Visual only — no MIDI or audio":"MIDI output: "+output;
+  status.AutoSize=true;status.Text=drums!=null?"Standalone drums — generated sounds":output==null?"Visual only — no MIDI or audio":"MIDI output: "+output;
   total.AutoSize=true;total.Text="Hits: 0";
   var keys=new Label{AutoSize=true,Text="A S D F: pads   Q W E: cymbals   Space: kick   Shift: open hi-hat"};
   top.Controls.Add(status);top.Controls.Add(total);top.Controls.Add(keys);
@@ -54,6 +55,7 @@ internal sealed class VirtualKitWindow:Form {
  void Receive(DrumEvent e){
   if(failed||ended)return;
   try{
+   drums?.Invoke(e);
    if(e.Pad==DrumPad.Pedal){
     KitActivity.PedalState(e.HiHatOpen);
     if(!e.HiHatOpen){Release(2);int note=profile.Notes[DrumInput.NoteIndex(e.Pad,false)];Send(note,profile.Velocity);Send(note,0);}

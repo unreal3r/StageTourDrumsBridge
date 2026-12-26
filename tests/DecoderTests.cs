@@ -26,6 +26,11 @@ internal static class DecoderTests {
   if(events.Count!=5||!events[3].HiHatOpen||events[4].HiHatOpen||events[4].Pad!=DrumPad.Pedal)throw new Exception("Virtual pedal state");
   for(int i=0;i<8;i++){if(DrumInput.NoteIndex((DrumPad)i,false)!=i||DrumInput.NoteIndex((DrumPad)i,true)!=(i==2?8:i))throw new Exception("Shared note mapping");}
   if(DrumInput.NoteIndex(DrumPad.Pedal,false)!=9||!DrumInput.IsOpen(256,false)||DrumInput.IsOpen(256,true))throw new Exception("Shared pedal mapping");
-  Console.WriteLine("Decoder and virtual input regression tests passed.");
+  var mixer=new DrumMixer(48000,100);var buffer=new float[480];
+  if(mixer.Render(buffer,480))throw new Exception("Mixer idle");
+  mixer.Hit(new DrumEvent(DrumPad.Snare,false));mixer.Hit(new DrumEvent(DrumPad.Kick,false));if(!mixer.Render(buffer,480)||!Array.Exists(buffer,x=>Math.Abs(x)>.01f))throw new Exception("Mixer polyphony");
+  for(int i=0;i<480;i++)if(!float.IsFinite(buffer[i])||Math.Abs(buffer[i])>1)throw new Exception("Mixer bounds");
+  for(int i=0;i<300;i++)mixer.Hit(new DrumEvent(DrumPad.HiHat,true));if(mixer.Dropped!=44)throw new Exception("Mixer queue bounds");mixer.Render(buffer,480);
+  Console.WriteLine("Decoder, virtual input and mixer regression tests passed.");
  }
 }

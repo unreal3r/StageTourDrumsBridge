@@ -19,6 +19,7 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  string identity;
  bool seed;
  readonly Action tone;
+ readonly Action<DrumEvent> drums;
  readonly Action<string> status;
  readonly Stopwatch clock=Stopwatch.StartNew();
  readonly TimeSpan cpuStart;
@@ -33,12 +34,12 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  IntPtr device,midi,buffer; uint capacity; bool registered,wasOpen;volatile bool disposed;bool failing;
  long reports,edges,calls,sendTicks,sendMax,dispatchTicks,dispatchMax;
  public string Summary {get;private set;}="";
- public HidPlayback(string output,bool traditional,Action<string> status,Action tone=null,string identity="",Action<string> remember=null,MidiProfile profile=null,bool conservative=false,int retriggerMs=0){
- decoder=new InputDecoder(conservative);this.retriggerMs=Math.Clamp(retriggerMs,0,50);this.profile=(profile??MidiProfile.Default()).Snapshot();this.identity=identity??"";this.remember=remember;this.tone=tone;this.traditional=traditional;this.status=status;wasOpen=traditional;
+ public HidPlayback(string output,bool traditional,Action<string> status,Action tone=null,string identity="",Action<string> remember=null,MidiProfile profile=null,bool conservative=false,int retriggerMs=0,Action<DrumEvent> drums=null){
+ decoder=new InputDecoder(conservative);this.retriggerMs=Math.Clamp(retriggerMs,0,50);this.profile=(profile??MidiProfile.Default()).Snapshot();this.identity=identity??"";this.remember=remember;this.tone=tone;this.drums=drums;this.traditional=traditional;this.status=status;wasOpen=traditional;
  using(var proc=Process.GetCurrentProcess())cpuStart=proc.TotalProcessorTime;
  Bridge.HitCount=0;KitActivity.Reset();
- int port=Bridge.FindPort(output);if(tone==null&&port<0)throw new Exception("MIDI port unavailable");
- if(tone==null&&midiOutOpen(out midi,(uint)port,UIntPtr.Zero,UIntPtr.Zero,0)!=0)throw new Exception("MIDI open failed");
+ int port=drums==null&&tone==null?Bridge.FindPort(output):-1;if(tone==null&&drums==null&&port<0)throw new Exception("MIDI port unavailable");
+ if(tone==null&&drums==null&&midiOutOpen(out midi,(uint)port,UIntPtr.Zero,UIntPtr.Zero,0)!=0)throw new Exception("MIDI open failed");
  try{
  CreateHandle(new CreateParams{Caption="Stage Tour HID playback"});
  var regs=new[]{new Registration{page=1,usage=4,flags=0x2100,target=Handle},new Registration{page=1,usage=5,flags=0x2100,target=Handle},new Registration{page=1,usage=8,flags=0x2100,target=Handle}};
@@ -47,7 +48,7 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  status(this.identity.Length==0?"HID: hit red snare to identify kit; release before playing.":"Waiting for remembered kit; strike any pad to wake it.");
  }catch{Dispose();throw;}
  }
- void Send(int note,int velocity){if(tone!=null)return;
+ void Send(int note,int velocity){if(tone!=null||drums!=null)return;
  long start=Stopwatch.GetTimestamp();uint rc=midiOutShortMsg(midi,profile.Message(note,velocity));
  long elapsed=Stopwatch.GetTimestamp()-start;calls++;sendTicks+=elapsed;sendMax=Math.Max(sendMax,elapsed);
  if(rc!=0)throw new Exception("MIDI error "+rc);
@@ -82,10 +83,11 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  void Decode(uint bits){
  bool open=DrumInput.IsOpen(bits,traditional);
  KitActivity.PedalState(open);
+ if(wasOpen!=open)drums?.Invoke(new DrumEvent(DrumPad.Pedal,open));
  if(wasOpen&&!open){if(sounding[2]!=0){Send(sounding[2]-1,0);sounding[2]=0;}Send(profile.Notes[9],profile.Velocity);Send(profile.Notes[9],0);}
  wasOpen=open;long now=Stopwatch.GetTimestamp();byte rising=decoder.Step(bits);
  for(int i=0;i<8;i++){
- if((rising&(1<<i))!=0){if(retriggerMs>0&&lastStrike[i]!=0&&now-lastStrike[i]<Stopwatch.Frequency*retriggerMs/1000){filtered++;continue;}lastStrike[i]=now;if(tone!=null&&i==0)tone();if(sounding[i]!=0)Send(sounding[i]-1,0);int note=profile.Notes[DrumInput.NoteIndex((DrumPad)i,open)];Send(note,profile.Velocity);sounding[i]=note+1;off[i]=now+Stopwatch.Frequency*profile.Duration/1000;Interlocked.Increment(ref Bridge.HitCount);KitActivity.Hit(i);}
+ if((rising&(1<<i))!=0){if(retriggerMs>0&&lastStrike[i]!=0&&now-lastStrike[i]<Stopwatch.Frequency*retriggerMs/1000){filtered++;continue;}lastStrike[i]=now;drums?.Invoke(new DrumEvent((DrumPad)i,open));if(tone!=null&&i==0)tone();if(sounding[i]!=0)Send(sounding[i]-1,0);int note=profile.Notes[DrumInput.NoteIndex((DrumPad)i,open)];Send(note,profile.Velocity);sounding[i]=note+1;off[i]=now+Stopwatch.Frequency*profile.Duration/1000;Interlocked.Increment(ref Bridge.HitCount);KitActivity.Hit(i);}
  }
  }
  public void Dispose(){
