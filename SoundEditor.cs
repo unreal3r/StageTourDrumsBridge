@@ -140,9 +140,9 @@ internal sealed class SoundEditor:Form {
    try{
     canvas.Size=new Size(width,height);viewport.AutoScrollMinSize=canvas.Size;
     int usable=width-gap*2,y=gap,cw=(usable-gap*2)/3;
-    for(int i=0;i<3;i++){cymbals[i].SetBounds(gap+i*(cw+gap),y,cw,i==0?m.Card(2):m.Card(1));placeCards[i](cw);}
+    for(int i=0;i<3;i++){cymbals[i].SetBounds(gap+(options.LeftHanded?2-i:i)*(cw+gap),y,cw,i==0?m.Card(2):m.Card(1));placeCards[i](cw);}
     y+=m.Card(2)+gap;int pw=(usable-gap*3)/4;
-    for(int i=0;i<4;i++){pads[i].SetBounds(gap+i*(pw+gap),y,pw,m.Card(1));placeCards[3+i](pw);}
+    for(int i=0;i<4;i++){pads[i].SetBounds(gap+(options.LeftHanded?3-i:i)*(pw+gap),y,pw,m.Card(1));placeCards[3+i](pw);}
     y+=m.Card(1)+gap;int pedalWidth=Math.Min(cw,(usable-gap)/2),start=(width-2*pedalWidth-gap)/2;
     for(int i=0;i<2;i++){pedals[i].SetBounds(start+i*(pedalWidth+gap),y,pedalWidth,m.Card(1));placeCards[7+i](pedalWidth);}
    }finally{canvas.ResumeLayout(false);viewport.ResumeLayout(false);}

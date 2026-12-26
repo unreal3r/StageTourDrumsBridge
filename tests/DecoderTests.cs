@@ -83,6 +83,9 @@ internal static class DecoderTests {
    System.IO.File.WriteAllText(replayPath,"arrival_ms,device,report_index,report_count,gap_ms,hex\n0,1,0,1,0,0028000100\n1,1,0,1,1,002A020100\n2,1,0,1,1,0002020000\n3,1,0,1,1,0000000000\n");
    string replay=HidReplay.Compare(replayPath,0);if(!replay.Contains("Yellow tom: 1 baseline / 0 conservative / 0 adaptive"))throw new Exception("Replay ghost suppression: "+replay);
   }finally{System.IO.File.Delete(replayPath);}
+  DrumPad[] leftExpected={DrumPad.Tom3,DrumPad.Kick,DrumPad.Ride,DrumPad.Crash,DrumPad.HiHat,DrumPad.Tom2,DrumPad.Tom1,DrumPad.Snare,DrumPad.Pedal};
+  for(int i=0;i<leftExpected.Length;i++){var p=(DrumPad)i;if(DrumInput.MapPhysical(p,false)!=p||DrumInput.MapPhysical(p,true)!=leftExpected[i]||DrumInput.MapPhysical(leftExpected[i],true)!=p)throw new Exception("Left-handed mapping "+p);}
+  if(DrumInput.NoteIndex(DrumInput.MapPhysical(DrumPad.Ride,true),true)!=8||!new HidOptions(leftHanded:true).LeftHanded)throw new Exception("Left-handed hi-hat routing");
   Console.WriteLine("Decoder, virtual input, stereo mixer and WAV regression tests passed.");
  }
 }

@@ -14,7 +14,7 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  [DllImport("winmm.dll")] static extern uint midiOutShortMsg(IntPtr h,uint msg);
  [DllImport("winmm.dll")] static extern uint midiOutClose(IntPtr h);
  [DllImport("user32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern uint GetRawInputDeviceInfo(IntPtr device,uint command,System.Text.StringBuilder data,ref uint size);
- readonly bool traditional;
+ readonly bool traditional,leftHanded;
  readonly Action<string> remember;
  string identity;
  bool seed;
@@ -35,7 +35,7 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  long reports,edges,calls,sendTicks,sendMax,dispatchTicks,dispatchMax;
  public string Summary {get;private set;}="";
  public HidPlayback(string output,bool traditional,Action<string> status,Action tone=null,string identity="",Action<string> remember=null,HidOptions options=null,Action<DrumEvent> drums=null){
- options=options??new HidOptions();decoder=new InputDecoder(options.Conservative,options.Adaptive);decoderName=options.Adaptive?"adaptive":options.Conservative?"conservative":"standard";this.retriggerMs=options.RetriggerMs;this.profile=options.Profile.Snapshot();this.identity=identity??"";this.remember=remember;this.tone=tone;this.drums=drums;this.traditional=traditional;this.status=status;wasOpen=traditional;
+ options=options??new HidOptions();leftHanded=options.LeftHanded;decoder=new InputDecoder(options.Conservative,options.Adaptive);decoderName=options.Adaptive?"adaptive":options.Conservative?"conservative":"standard";this.retriggerMs=options.RetriggerMs;this.profile=options.Profile.Snapshot();this.identity=identity??"";this.remember=remember;this.tone=tone;this.drums=drums;this.traditional=traditional;this.status=status;wasOpen=traditional;
  using(var proc=Process.GetCurrentProcess())cpuStart=proc.TotalProcessorTime;
  Bridge.HitCount=0;KitActivity.Reset();
  int port=drums==null&&tone==null?Bridge.FindPort(output):-1;if(tone==null&&drums==null&&port<0)throw new Exception("MIDI port unavailable");
@@ -91,7 +91,7 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  if(wasOpen&&!open){if(sounding[2]!=0){Send(sounding[2]-1,0);sounding[2]=0;}if(!dual){Send(profile.Notes[9],profile.Velocity);Send(profile.Notes[9],0);}}
  wasOpen=open;long now=Stopwatch.GetTimestamp();byte rising=decoder.Step(bits,detail);
  for(int i=0;i<8;i++){
- if((rising&(1<<i))!=0){if(retriggerMs>0&&lastStrike[i]!=0&&now-lastStrike[i]<Stopwatch.Frequency*retriggerMs/1000){filtered++;continue;}lastStrike[i]=now;drums?.Invoke(new DrumEvent((DrumPad)i,open));if(tone!=null&&i==0)tone();if(sounding[i]!=0)Send(sounding[i]-1,0);int note=profile.Notes[DrumInput.NoteIndex((DrumPad)i,open)];Send(note,profile.Velocity);sounding[i]=note+1;off[i]=now+Stopwatch.Frequency*profile.Duration/1000;Interlocked.Increment(ref Bridge.HitCount);KitActivity.Hit(i);}
+ if((rising&(1<<i))!=0){if(retriggerMs>0&&lastStrike[i]!=0&&now-lastStrike[i]<Stopwatch.Frequency*retriggerMs/1000){filtered++;continue;}lastStrike[i]=now;DrumPad logical=DrumInput.MapPhysical((DrumPad)i,leftHanded);int slot=(int)logical;drums?.Invoke(new DrumEvent(logical,open));if(tone!=null&&i==0)tone();if(sounding[slot]!=0)Send(sounding[slot]-1,0);int note=profile.Notes[DrumInput.NoteIndex(logical,open)];Send(note,profile.Velocity);sounding[slot]=note+1;off[slot]=now+Stopwatch.Frequency*profile.Duration/1000;Interlocked.Increment(ref Bridge.HitCount);KitActivity.Hit(slot);}
  }
  }
  public void Dispose(){

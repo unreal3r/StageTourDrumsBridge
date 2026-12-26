@@ -4,6 +4,13 @@ using System;
 internal enum DrumPad { Snare,Kick,HiHat,Crash,Ride,Tom1,Tom2,Tom3,Pedal }
 internal readonly record struct DrumEvent(DrumPad Pad,bool HiHatOpen);
 internal static class DrumInput {
+ // Fixed physical pad order R/Y/B/G; left-handed logical order is reversed.
+ // Cymbal inputs are the three existing physical positions, reversed independently.
+ internal static DrumPad MapPhysical(DrumPad pad,bool leftHanded)=>!leftHanded?pad:pad switch{
+  DrumPad.Snare=>DrumPad.Tom3,DrumPad.Tom3=>DrumPad.Snare,
+  DrumPad.Tom1=>DrumPad.Tom2,DrumPad.Tom2=>DrumPad.Tom1,
+  DrumPad.HiHat=>DrumPad.Ride,DrumPad.Ride=>DrumPad.HiHat,_=>pad
+ };
  internal const int StrikeCount=8,Count=9;
  internal static int NoteIndex(DrumPad pad,bool open)=>pad==DrumPad.Pedal?9:pad==DrumPad.HiHat&&open?8:(int)pad;
  internal static bool IsOpen(uint bits,bool traditional)=>((bits&256)!=0)!=traditional;
