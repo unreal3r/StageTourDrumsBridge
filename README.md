@@ -292,3 +292,6 @@ The custom kit editor starts a dedicated Direct HID and WASAPI preview session e
 
 ### 0.18.7
 All instrument volume, pitch and stereo pan controls use matching sliders with visible current values and minimum/maximum endpoints. Pitch is -12 to +12 semitones, pan -100 to +100 (left/right), instrument volume 0–150%, master 0–100%. Signed sliders fill from the centre. Existing preset values and live preview are unchanged. Slider range and DPI layout arithmetic are tested in CI.
+
+### 0.18.8 — Sound library
+Optional downloads: Unruly (63 WAVs), Frankensnare (55), Gogodze Seventies (39), Virtuosity Jazz (57), Swirly Brushes (74), Virtuosity Percussion (53). All are CC0 1.0 recorded libraries from Audizer; each retains the license, original artist attribution, source URL and pinned published ZIP checksum. Unruly, Jazz and Brushes provide mapped factory presets where all required articulations exist; Jazz uses a pitched rack tom for the third physical tom. Other packs are sample libraries for mixing in the editor, not falsely advertised as complete acoustic kits. Downloads are optional and separate from the EXE. No archive is redistributed by this repo. Existing Big Rusty and custom presets are preserved. See https://audizer.com/free-drum-kits/acoustic/.

@@ -247,27 +247,34 @@ public sealed class BridgeWindow:Form {
  }
  void PostUi(Action action){if(closing||IsDisposed)return;try{BeginInvoke(new Action(()=>{if(!closing&&!IsDisposed)action();}));}catch(InvalidOperationException){}}
  void EndHidPlayback(){if(hidPlayback==null)return;hidPlayback.Dispose();AppendLog(hidPlayback.Summary);hidPlayback=null;EndTone();EndDrumAudio();SetBusy(false);}
- SoundPreset SelectedSound()=>soundKit.SelectedIndex<=0?null:customSounds.Find(x=>x.Name==soundKit.SelectedItem?.ToString())??SoundPreset.Factory(soundKit.SelectedItem?.ToString()=="Big Rusty — Medium"?"medium":"hard");
+ SoundPreset SelectedSound(){string selected=soundKit.SelectedItem?.ToString();if(soundKit.SelectedIndex<=0)return null;return customSounds.Find(x=>x.Name==selected)??SoundCatalog.FactoryPresets().FirstOrDefault(x=>x.Name==selected)??(selected=="Big Rusty — Medium"?SoundPreset.Factory("medium"):selected=="Big Rusty — Hard"?SoundPreset.Factory("hard"):null);}
  void UpdateSoundButtons(){editSound.Enabled=soundKit.Enabled&&soundKit.SelectedIndex>0;deleteSound.Enabled=editSound.Enabled&&customSounds.Exists(x=>x.Name==soundKit.SelectedItem?.ToString());}
- void RefreshSoundKits(){refreshingKits=true;try{soundKit.Items.Clear();soundKit.Items.Add("Generated test sounds");if(SoundPack.FullInstalled)soundKit.Items.Add("Big Rusty — Medium");if(SoundPack.Installed||SoundPack.FullInstalled)soundKit.Items.Add("Big Rusty — Hard");foreach(var p in customSounds)soundKit.Items.Add(p.Name);if(soundKit.Items.Contains(chosenSound))soundKit.SelectedItem=chosenSound;else soundKit.SelectedIndex=preferAcoustic&&soundKit.Items.Count>1?1:0;downloadKit.Text=SoundPack.FullInstalled?"Full library installed":SoundPack.Installed?"Upgrade sound library":"Download acoustic kit";}finally{refreshingKits=false;}UpdateSoundButtons();}
+ void RefreshSoundKits(){refreshingKits=true;try{soundKit.Items.Clear();soundKit.Items.Add("Generated test sounds");if(SoundPack.FullInstalled)soundKit.Items.Add("Big Rusty — Medium");if(SoundPack.Installed||SoundPack.FullInstalled)soundKit.Items.Add("Big Rusty — Hard");foreach(var p in SoundCatalog.FactoryPresets())soundKit.Items.Add(p.Name);foreach(var p in customSounds)soundKit.Items.Add(p.Name);if(soundKit.Items.Contains(chosenSound))soundKit.SelectedItem=chosenSound;else soundKit.SelectedIndex=preferAcoustic&&soundKit.Items.Count>1?1:0;downloadKit.Text="Sound library...";}finally{refreshingKits=false;}UpdateSoundButtons();}
  void EditSound(){
   if(operationBusy||capture!=null)return;
   var source=SelectedSound();if(source==null)return;bool custom=customSounds.Exists(x=>x.Name==source.Name);source=source.Copy();if(!custom)source.Name="Custom "+DateTime.Now.ToString("yyyyMMdd-HHmmss");
   string original=source.Name;bool resume=PausePlayback();operationBusy=true;SetBusy(true);stop.Enabled=false;
   try{using var editor=new SoundEditor(source,(drumOutput.SelectedItem as WasapiTone.Device)?.Id,(int)drumVolume.Value,traditional.Checked,kitIdentity,id=>{kitIdentity=id;SaveSettings();},conservative.Checked,(int)retrigger.Value);if(editor.ShowDialog(this)!=DialogResult.OK)return;var p=editor.Result;
-   if(p.Name=="Generated test sounds"||p.Name.StartsWith("Big Rusty — ",StringComparison.OrdinalIgnoreCase)||customSounds.Exists(x=>String.Equals(x.Name,p.Name,StringComparison.OrdinalIgnoreCase)&&(!custom||x.Name!=original)))throw new InvalidOperationException("Choose a unique custom preset name.");
+   if(p.Name=="Generated test sounds"||SoundCatalog.Reserved(p.Name)||customSounds.Exists(x=>String.Equals(x.Name,p.Name,StringComparison.OrdinalIgnoreCase)&&(!custom||x.Name!=original)))throw new InvalidOperationException("Choose a unique custom preset name.");
    var next=new List<SoundPreset>(customSounds);if(custom)next.RemoveAll(x=>x.Name==original);next.Add(p);SoundPreset.Save(next);customSounds=next;chosenSound=p.Name;preferAcoustic=true;RefreshSoundKits();SaveSettings();
   }catch(Exception ex){status.Text="Sound preset: "+ex.Message;AppendLog(status.Text);}finally{operationBusy=false;SetBusy(false);FitContent();ResumePlayback(resume);}
  }
  void DeleteSound(){if(operationBusy||capture!=null)return;var p=customSounds.Find(x=>x.Name==soundKit.SelectedItem?.ToString());if(p==null||MessageBox.Show(this,"Delete "+p.Name+"? Imported sounds are retained.","Delete kit",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;ChangeSession(()=>{var next=customSounds.Where(x=>x!=p).ToList();SoundPreset.Save(next);customSounds=next;chosenSound="";RefreshSoundKits();});}
  async void DownloadAcoustic(){
   if(operationBusy||capture!=null)return;
-  if(SoundPack.FullInstalled)return;
-  if(MessageBox.Show(this,"Download the free Big Rusty acoustic drum pack (54 MB) from Audizer? All 63 WAV samples and the license will be kept locally.","Acoustic sound pack",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
-  bool wasPlaying=Playing;string oldKit=soundKit.SelectedItem?.ToString()??"";operationBusy=true;SetBusy(true);stop.Enabled=false;status.Text="Downloading acoustic sound pack...";
-  try{await SoundPack.Install(message=>PostUi(()=>status.Text=message));preferAcoustic=true;chosenSound=wasPlaying?oldKit:"Big Rusty — Medium";RefreshSoundKits();SaveSettings();status.Text=wasPlaying?"Big Rusty library installed. Select Medium when ready.":"Big Rusty acoustic kit installed. Click Start or Virtual kit.";}
-  catch(Exception ex){status.Text="Sound pack download failed: "+ex.Message;AppendLog(status.Text);}
-  finally{operationBusy=false;if(!closing&&!IsDisposed){SetBusy(false);FitContent();}}
+  using var picker=new SoundPackPicker();if(picker.ShowDialog(this)!=DialogResult.OK)return;
+  bool wasPlaying=Playing;string oldKit=soundKit.SelectedItem?.ToString()??"";operationBusy=true;SetBusy(true);stop.Enabled=false;
+  var failures=new List<string>();string firstNew=null;int installed=0;
+  try{
+   if(picker.BigRusty){try{status.Text="Downloading Big Rusty...";await SoundPack.Install(message=>PostUi(()=>status.Text=message));firstNew="Big Rusty — Medium";installed++;}catch(Exception ex){failures.Add("Big Rusty: "+ex.Message);}}
+   foreach(var pack in picker.Selected){
+    try{status.Text="Downloading "+pack.Name+"...";await SoundCatalog.Install(pack,message=>PostUi(()=>status.Text=message));installed++;if(firstNew==null&&pack.FullKit)firstNew=SoundCatalog.FactoryPresets().FirstOrDefault(p=>p.Name.StartsWith(pack.Name+" — "))?.Name;}
+    catch(Exception ex){failures.Add(pack.Name+": "+ex.Message);}
+   }
+   chosenSound=wasPlaying||oldKit!="Generated test sounds"?oldKit:firstNew??oldKit;preferAcoustic=chosenSound!="Generated test sounds";RefreshSoundKits();SaveSettings();
+   status.Text=installed+" sound pack(s) installed"+(failures.Count>0?"; "+failures.Count+" failed — see log.":". Select a kit or edit a custom preset.");
+   foreach(var error in failures)AppendLog(error);
+  }finally{operationBusy=false;if(!closing&&!IsDisposed){SetBusy(false);FitContent();}}
  }
  void RefreshDrumOutputs(){refreshingAudio=true;try{string old=(drumOutput.SelectedItem as WasapiTone.Device)?.Id;drumOutput.Items.Clear();foreach(var d in WasapiTone.Devices(AppendLog))drumOutput.Items.Add(d);for(int i=0;i<drumOutput.Items.Count;i++)if(((WasapiTone.Device)drumOutput.Items[i]).Id==old){drumOutput.SelectedIndex=i;break;}if(drumOutput.SelectedIndex<0&&drumOutput.Items.Count>0)drumOutput.SelectedIndex=0;}finally{refreshingAudio=false;}}
  void BeginDrumAudio(){if(drumAudio!=null)return;if(drumOutput.SelectedItem is not WasapiTone.Device d)throw new InvalidOperationException("Select an audio output.");drumAudio=new WasapiTone.DrumRenderer(d.Id,(int)drumVolume.Value,true,false,SelectedSound());AppendLog(drumAudio.Details);}
@@ -379,7 +386,7 @@ public sealed class BridgeWindow:Form {
   fast.Enabled=priority.Enabled=devices.Enabled=!locked&&!directHid.Checked&&!standalone.Checked;
   conservative.Enabled=retrigger.Enabled=!locked&&(standalone.Checked||directHid.Checked);
   drumOutput.Enabled=drumVolume.Enabled=soundKit.Enabled=!locked&&standalone.Checked;
-  downloadKit.Enabled=!locked&&standalone.Checked&&!SoundPack.FullInstalled;
+  downloadKit.Enabled=!locked&&standalone.Checked;
   doubleKick.Enabled=!locked&&(standalone.Checked||directHid.Checked)&&!latencyTest.Checked;
   drumOutput.Parent.Visible=drumVolume.Parent.Visible=soundKit.Parent.Visible=editSound.Parent.Visible=standalone.Checked;
   output.Parent.Visible=profilePicker.Parent.Visible=!standalone.Checked;
