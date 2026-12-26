@@ -324,6 +324,7 @@ public sealed class BridgeWindow:Form {
    foreach(Control child in parent.Controls){
     if(child is not FlowLayoutPanel row)continue;
     if(row==testPanel||row==settingsPanel){SizeControlRows(row);continue;}
+    if(row.Controls.Contains(settingsButton)){foreach(Control c in row.Controls)if(c is Label heading){heading.AutoSize=true;heading.MinimumSize=Size.Empty;heading.MaximumSize=Size.Empty;}settingsButton.AutoSize=true;continue;}
     row.SuspendLayout();
     try{
      bool actions=row.Controls.Contains(play);

@@ -280,3 +280,6 @@ Playback settings now pause and restart the active session automatically. Kit an
 
 ### 0.18.3
 Settings are collapsed by default; playback mode hides incompatible rows. Double Kick is a live Direct HID option for MIDI and standalone, with second-pedal rising-edge triggering. Update checks keep playback running until installation is ready. Custom editor has independent instrument controls and a visual audition surface. Legacy joystick and virtual pedal retain their original semantics. Additional pack ZIP import requires a local archive with explicit license information.
+
+### 0.18.4
+The custom kit editor follows the physical layout: three cymbals, four pads, two pedals, with both hi-hat articulations in one panel. It uses explicit DPI-aware card sizing instead of expanding table rows, restores a normal window rectangle within the monitor work area, and scrolls only when needed. The main header is excluded from the fixed-width form-label layout pass.
