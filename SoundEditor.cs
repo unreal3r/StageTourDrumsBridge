@@ -9,7 +9,7 @@ internal sealed class SoundEditor:Form {
  readonly SoundPreset preset;
  readonly ComboBox[] samples=new ComboBox[10];
  readonly VolumeSlider[] volumes=new VolumeSlider[10];
- readonly NumericUpDown[] pans=new NumericUpDown[10],pitches=new NumericUpDown[10];
+ readonly VolumeSlider[] pans=new VolumeSlider[10],pitches=new VolumeSlider[10];
  readonly TextBox name=new TextBox();
  readonly Label feedback=new Label();
  readonly ToolTip tips=new ToolTip();
@@ -71,8 +71,8 @@ internal sealed class SoundEditor:Form {
    var combo=new StableDarkComboBox{DropDownStyle=ComboBoxStyle.DropDownList,DisplayMember="Label",MaxDropDownItems=20,IntegralHeight=true};Style(combo);samples[i]=combo;group.Controls.Add(combo);
    combo.SelectedIndexChanged+=(s,e)=>{if(!loading&&combo.SelectedItem is Choice choice){preset.Slots[i].File=choice.Path;tips.SetToolTip(combo,choice.Label);Changed(i);}};
    combo.DropDown+=(s,e)=>{int width=combo.Width;foreach(Choice choice in combo.Items)width=Math.Max(width,TextRenderer.MeasureText(choice.Label,combo.Font).Width+Dip(40));combo.DropDownWidth=Math.Min(width,Math.Max(combo.Width,Screen.FromControl(combo).WorkingArea.Width-Dip(40)));};
-   NumericUpDown Number(int min,int max){var n=new NumericUpDown{Minimum=min,Maximum=max,TextAlign=HorizontalAlignment.Center};Style(n);group.Controls.Add(n);return n;}
-   volumes[i]=new VolumeSlider{Maximum=150,Value=100,AccessibleName=SoundPreset.Labels[i]+" volume"};Style(volumes[i]);group.Controls.Add(volumes[i]);pitches[i]=Number(-12,12);pans[i]=Number(-100,100);
+   VolumeSlider Number(int min,int max,VolumeSlider.Display format,string title){var n=new VolumeSlider{Minimum=min,Maximum=max,Format=format,AccessibleName=SoundPreset.Labels[i]+" "+title};Style(n);group.Controls.Add(n);return n;}
+   volumes[i]=new VolumeSlider{Maximum=150,Value=100,AccessibleName=SoundPreset.Labels[i]+" volume"};Style(volumes[i]);group.Controls.Add(volumes[i]);pitches[i]=Number(-12,12,VolumeSlider.Display.Semitones,"pitch");pans[i]=Number(-100,100,VolumeSlider.Display.Pan,"pan");
    var vl=new Label{Text="Volume",AutoSize=true};var pl=new Label{Text="Pitch",AutoSize=true};var pn=new Label{Text="Pan",AutoSize=true};
    group.Controls.Add(vl);group.Controls.Add(pl);group.Controls.Add(pn);
    volumes[i].ValueChanged+=(s,e)=>{if(!loading){preset.Slots[i].Volume=(int)volumes[i].Value;Changed(i);}};
@@ -116,7 +116,7 @@ internal sealed class SoundEditor:Form {
  EditorMetrics Metrics(){
   int label=Math.Max(Dip(17),TextRenderer.MeasureText("Volume",Font).Height);
   int combo=Math.Max(Dip(24),samples.Where(c=>c!=null).Select(c=>c.PreferredHeight).DefaultIfEmpty(0).Max());
-  int field=Math.Max(Dip(26),Math.Max(pitches.Where(c=>c!=null).Select(c=>c.PreferredHeight).DefaultIfEmpty(0).Max(),pans.Where(c=>c!=null).Select(c=>c.PreferredHeight).DefaultIfEmpty(0).Max()));
+  int field=Math.Max(Dip(48),volumes.Concat(pitches).Concat(pans).Where(c=>c!=null).Select(c=>c.RequiredHeight).DefaultIfEmpty(0).Max());
   int button=Math.Max(Dip(26),TextRenderer.MeasureText("Preview",Font).Height+Dip(8));
   return new EditorMetrics(Dip(5),label,combo,field,button,Dip(34),Dip(8));
  }

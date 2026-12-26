@@ -68,7 +68,7 @@ public sealed class BridgeWindow:Form {
  var heading=new Label();heading.Text="Stage Tour Drums Bridge";heading.Font=new Font("Segoe UI",19,FontStyle.Bold);heading.AutoSize=true;var header=new FlowLayoutPanel{AutoSize=true,WrapContents=false};header.Controls.Add(heading);settingsButton.Text="Settings";settingsButton.AutoSize=true;header.Controls.Add(settingsButton);panel.Controls.Add(header);settingsButton.Click+=(s,e)=>{settingsOpen=!settingsOpen;settingsPanel.Visible=settingsOpen;testPanel.Visible=settingsOpen&&testMode.Checked;SetBusy(false);FitContent();};
  Row(panel,"Controller",devices,detect,refresh);detect.Text="Detect drum kit";refresh.Text="Refresh";
  standalone.Text="Standalone drums (no MIDI required)";standalone.AutoSize=true;panel.Controls.Add(standalone);
- Row(panel,"Audio output",drumOutput);Row(panel,"Volume",drumVolume);drumOutput.DropDownStyle=ComboBoxStyle.DropDownList;drumOutput.Width=300;drumVolume.Maximum=100;drumVolume.Value=70;drumVolume.Width=300;drumVolume.AccessibleName="Master volume";
+ Row(panel,"Audio output",drumOutput);Row(panel,"Volume",drumVolume);drumOutput.DropDownStyle=ComboBoxStyle.DropDownList;drumOutput.Width=300;drumVolume.Maximum=100;drumVolume.Value=70;drumVolume.Width=300;drumVolume.Height=drumVolume.RequiredHeight;drumVolume.AccessibleName="Master volume";
  Row(panel,"Sound kit",soundKit,downloadKit);soundKit.DropDownStyle=ComboBoxStyle.DropDownList;soundKit.Width=250;downloadKit.Text="Download acoustic kit";downloadKit.Click+=(s,e)=>DownloadAcoustic();Row(panel,"",editSound,deleteSound);editSound.Text="Edit / duplicate kit";deleteSound.Text="Delete custom kit";editSound.Click+=(s,e)=>EditSound();deleteSound.Click+=(s,e)=>DeleteSound();
  Row(panel,"MIDI output",output,initializeMidi);initializeMidi.Text="Initialize MIDI";initializeMidi.Click+=(s,e)=>InitializeMidi();
  Row(panel,"MIDI profile",profilePicker,editProfile,newProfile,deleteProfile);profilePicker.DropDownStyle=ComboBoxStyle.DropDownList;profilePicker.Width=190;editProfile.Text="Edit";newProfile.Text="New";deleteProfile.Text="Delete";devices.DropDownStyle=output.DropDownStyle=ComboBoxStyle.DropDownList;devices.Width=110;output.Width=260;
@@ -330,6 +330,7 @@ public sealed class BridgeWindow:Form {
      bool actions=row.Controls.Contains(play);
      int height=Dip(actions?34:30);
      foreach(Control c in row.Controls){
+      if(c is VolumeSlider slider)slider.Height=slider.RequiredHeight;
       if(c is ComboBox||c is NumericUpDown||c is VolumeSlider)height=Math.Max(height,c.Height);
      }
      foreach(Control c in row.Controls){

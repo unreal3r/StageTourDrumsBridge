@@ -38,7 +38,7 @@ internal static class DecoderTests {
   }
   foreach(int dpi in new[]{96,120,144,168,192,240,288}){
    int D(int x)=>(int)Math.Round(x*dpi/96.0);
-   var m=new EditorMetrics(D(5),D(18),D(25),D(26),D(28),D(34),D(8));
+   var m=new EditorMetrics(D(5),D(18),D(25),D(48),D(28),D(34),D(8));
    int buttonBottom=m.Label+m.Gap+m.Combo+m.Gap+m.Label+m.Gap+m.Field+m.Gap+m.Button;
    if(buttonBottom!=m.Group)throw new Exception("Editor group clips controls at "+dpi);
    for(int slots=1;slots<=2;slots++){int lastBottom=m.Padding+m.Glyph+m.Gap+(slots-1)*(m.Group+m.Gap)+m.Group;if(lastBottom+m.Padding!=m.Card(slots))throw new Exception("Editor card clips at "+dpi);}
@@ -53,6 +53,11 @@ internal static class DecoderTests {
   liveMixer.Hit(new DrumEvent(DrumPad.Snare,false));liveMixer.Render(livePair,1);
   if(Math.Abs(livePair[0]-.3f)>.00001f||Math.Abs(livePair[1]-.3f)>.00001f)throw new Exception("New voice does not use replacement");
   liveMixer.Render(livePair,1);if(livePair[0]!=0||livePair[1]!=0)throw new Exception("Short replacement tail");
+  foreach(var range in new[]{new SliderRange(0,100),new SliderRange(0,150),new SliderRange(-12,12),new SliderRange(-100,100)}){
+   if(range.At(0)!=range.Minimum||range.At(1)!=range.Maximum||range.At(-1)!=range.Minimum||range.At(2)!=range.Maximum)throw new Exception("Slider endpoints");
+   for(int n=range.Minimum;n<=range.Maximum;n++)if(range.At(range.Fraction(n))!=n)throw new Exception("Slider round trip");
+   if(range.Minimum<0&&(range.At(.5)!=0||range.Fraction(0)!=.5))throw new Exception("Slider center");
+  }
   Console.WriteLine("Decoder, virtual input, stereo mixer and WAV regression tests passed.");
  }
 }

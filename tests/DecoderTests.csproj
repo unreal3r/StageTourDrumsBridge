@@ -11,5 +11,6 @@
   <Compile Include="../DrumMixer.cs" Link="DrumMixer.cs" />
   <Compile Include="../WaveSample.cs" Link="WaveSample.cs" />
   <Compile Include="../EditorMetrics.cs" Link="EditorMetrics.cs" />
+  <Compile Include="../SliderRange.cs" Link="SliderRange.cs" />
  </ItemGroup>
 </Project>

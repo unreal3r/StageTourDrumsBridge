@@ -289,3 +289,6 @@ Editor layout uses shared pixel metrics, batched bounds updates and buffered con
 
 ### 0.18.6
 The custom kit editor starts a dedicated Direct HID and WASAPI preview session even when normal playback was stopped. Physical hits and Preview buttons share the same polyphonic mixer. Changes are prepared off the UI/render threads, then atomically replace the selected sample; active voices finish their original data. Volume, pitch and pan apply to subsequent hits. The editor stops input before audio on close; Save/Cancel retain normal preset semantics and restore prior playback intent. No MIDI is sent during audition. Preview errors retain the last working sound; hardware and Windows verification are required.
+
+### 0.18.7
+All instrument volume, pitch and stereo pan controls use matching sliders with visible current values and minimum/maximum endpoints. Pitch is -12 to +12 semitones, pan -100 to +100 (left/right), instrument volume 0–150%, master 0–100%. Signed sliders fill from the centre. Existing preset values and live preview are unchanged. Slider range and DPI layout arithmetic are tested in CI.
