@@ -17,7 +17,7 @@ internal static class DesktopUpdater {
  internal static bool IsPublishedPath(string path)=>!String.IsNullOrWhiteSpace(path)&&Path.IsPathFullyQualified(path)&&Path.GetExtension(path).Equals(".exe",StringComparison.OrdinalIgnoreCase)&&!Path.GetFileName(path).Contains(".download-",StringComparison.OrdinalIgnoreCase);
  internal static string Edition=>Lightweight?"Lightweight":"Standalone";
  static readonly HttpClient Http=new HttpClient { Timeout=TimeSpan.FromMinutes(3) };
- internal static async Task<bool> Check(IWin32Window owner,Action<string> status){
+ internal static async Task<bool> Check(IWin32Window owner,Action<string> status,Action beforeRestart=null){
  string exe=Environment.ProcessPath;
  if(!IsPublishedPath(exe))throw new Exception("Run the published Windows executable from a writable folder to update.");
  status("Checking for updates...");
@@ -41,7 +41,7 @@ internal static class DesktopUpdater {
  await input.CopyToAsync(output);
  }
  using(var stream=File.OpenRead(staged)){if(!Convert.ToHexString(SHA256.HashData(stream)).Equals(hash,StringComparison.OrdinalIgnoreCase))throw new Exception("Update checksum mismatch.");}
- status("Verified. Restarting...");
+ beforeRestart?.Invoke();status("Verified. Restarting...");
  // Launch the new binary from its staging path; it waits for this process to exit before replacing it.
  var psi=new ProcessStartInfo(staged){UseShellExecute=false};
  psi.ArgumentList.Add("--apply-update");psi.ArgumentList.Add(Environment.ProcessId.ToString());psi.ArgumentList.Add(exe);

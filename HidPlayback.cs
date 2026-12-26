@@ -31,7 +31,7 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  readonly int[] sounding=new int[8];
  readonly long[] off=new long[8];
  readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer{Interval=5};
- IntPtr device,midi,buffer; uint capacity; bool registered,wasOpen;volatile bool disposed;bool failing;
+ IntPtr device,midi,buffer; uint capacity; bool registered,wasOpen,previousPedal,previousDouble;volatile bool disposed;bool failing;
  long reports,edges,calls,sendTicks,sendMax,dispatchTicks,dispatchMax;
  public string Summary {get;private set;}="";
  public HidPlayback(string output,bool traditional,Action<string> status,Action tone=null,string identity="",Action<string> remember=null,MidiProfile profile=null,bool conservative=false,int retriggerMs=0,Action<DrumEvent> drums=null){
@@ -56,7 +56,7 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  void Expire(){long now=Stopwatch.GetTimestamp();for(int i=0;i<8;i++)if(sounding[i]!=0&&now>=off[i]){Send(sounding[i]-1,0);sounding[i]=0;}}
  void Fail(string message){if(failing||disposed)return;failing=true;status("HID stopped: "+message);timer.Stop();Application.ExitThread();}
  string DeviceName(IntPtr h){uint n=0;if(GetRawInputDeviceInfo(h,0x20000007,null,ref n)==uint.MaxValue||n==0||n>32768)return "";var b=new System.Text.StringBuilder((int)n+1);return GetRawInputDeviceInfo(h,0x20000007,b,ref n)==uint.MaxValue?"":b.ToString();}
- void Disconnect(){foreach(int n in sounding)if(n!=0)Send(n-1,0);Array.Clear(sounding,0,8);decoder.Reset();Array.Clear(lastStrike,0,8);device=IntPtr.Zero;seed=false;KitActivity.Disconnect();status("Kit disconnected; waiting for reconnect.");}
+ void Disconnect(){foreach(int n in sounding)if(n!=0)Send(n-1,0);Array.Clear(sounding,0,8);decoder.Reset();Array.Clear(lastStrike,0,8);device=IntPtr.Zero;seed=false;previousPedal=false;previousDouble=false;KitActivity.Disconnect();status("Kit disconnected; waiting for reconnect.");}
  protected override void WndProc(ref Message m){
  if(!disposed&&!failing){try{if(m.Msg==0x00FF)Read(m.LParam);else if(m.Msg==0x00FE&&m.WParam.ToInt64()==2&&device!=IntPtr.Zero&&m.LParam==device)Disconnect();}catch(Exception ex){Fail(ex.Message);}}
  base.WndProc(ref m);
@@ -75,16 +75,20 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  if(a!=0||e!=0||(b&~63)!=0||(c&~3)!=0)continue;
  uint bits=(uint)(b|(c<<8));
  if(device==IntPtr.Zero){string name=DeviceName(h.device);bool known=identity.Length>0&&String.Equals(name,identity,StringComparison.OrdinalIgnoreCase);if(!known&&(identity.Length>0||b!=2||c!=2||d!=0))continue;device=h.device;if(!known&&name.Length>0){identity=name;remember?.Invoke(name);}seed=true;KitActivity.Connect(DrumInput.IsOpen(bits,traditional));status("Kit connected — HID playing");if(!known){decoder.Seed(InputDecoder.Snare);wasOpen=traditional;seed=false;continue;}}
- if(seed){seed=false;wasOpen=DrumInput.IsOpen(bits,traditional);/* Known device: decode first report, including a wake-up strike. */}
+ if(seed){seed=false;previousPedal=(bits&256)!=0;previousDouble=tone==null&&KitActivity.DoubleKick;wasOpen=!previousDouble&&DrumInput.IsOpen(bits,traditional);KitActivity.SetPedalQuiet(wasOpen);/* Known device: decode first report, including a wake-up strike. */}
  reports++;Decode(bits);
  }
  long elapsed=Stopwatch.GetTimestamp()-start;dispatchTicks+=elapsed;dispatchMax=Math.Max(dispatchMax,elapsed);edges++;
  }
  void Decode(uint bits){
- bool open=DrumInput.IsOpen(bits,traditional);
- KitActivity.PedalState(open);
+ bool physical=(bits&256)!=0,dual=tone==null&&KitActivity.DoubleKick;
+ bool changed=dual!=previousDouble;
+ bool open=!dual&&DrumInput.IsOpen(bits,traditional);
+ if(changed)KitActivity.SetPedalQuiet(open);else if(!dual)KitActivity.PedalState(open);
+ if(dual&&!changed&&physical&&!previousPedal){drums?.Invoke(new DrumEvent(DrumPad.Kick,false));Send(profile.Notes[1],0);Send(profile.Notes[1],profile.Velocity);sounding[1]=profile.Notes[1]+1;off[1]=Stopwatch.GetTimestamp()+Stopwatch.Frequency*profile.Duration/1000;Interlocked.Increment(ref Bridge.HitCount);KitActivity.Hit(8);}
+ previousPedal=physical;previousDouble=dual;
  if(wasOpen!=open)drums?.Invoke(new DrumEvent(DrumPad.Pedal,open));
- if(wasOpen&&!open){if(sounding[2]!=0){Send(sounding[2]-1,0);sounding[2]=0;}Send(profile.Notes[9],profile.Velocity);Send(profile.Notes[9],0);}
+ if(wasOpen&&!open){if(sounding[2]!=0){Send(sounding[2]-1,0);sounding[2]=0;}if(!dual){Send(profile.Notes[9],profile.Velocity);Send(profile.Notes[9],0);}}
  wasOpen=open;long now=Stopwatch.GetTimestamp();byte rising=decoder.Step(bits);
  for(int i=0;i<8;i++){
  if((rising&(1<<i))!=0){if(retriggerMs>0&&lastStrike[i]!=0&&now-lastStrike[i]<Stopwatch.Frequency*retriggerMs/1000){filtered++;continue;}lastStrike[i]=now;drums?.Invoke(new DrumEvent((DrumPad)i,open));if(tone!=null&&i==0)tone();if(sounding[i]!=0)Send(sounding[i]-1,0);int note=profile.Notes[DrumInput.NoteIndex((DrumPad)i,open)];Send(note,profile.Velocity);sounding[i]=note+1;off[i]=now+Stopwatch.Frequency*profile.Duration/1000;Interlocked.Increment(ref Bridge.HitCount);KitActivity.Hit(i);}

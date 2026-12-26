@@ -277,3 +277,6 @@ Upgrade the Big Rusty library to retain all 63 recordings. The old hard kit rema
 
 ### Session-aware controls (0.18.2)
 Playback settings now pause and restart the active session automatically. Kit and MIDI editors and virtual kit resume playback on closure if it was active before. Master volume updates the live mixer. Update and Initialize MIDI stop playback and leave it stopped. Sound library downloads keep the current renderer playing; choose the new preset when ready. Controls for incompatible modes and advanced diagnostics remain disabled where appropriate. No automatic MIDI creation.
+
+### 0.18.3
+Settings are collapsed by default; playback mode hides incompatible rows. Double Kick is a live Direct HID option for MIDI and standalone, with second-pedal rising-edge triggering. Update checks keep playback running until installation is ready. Custom editor has independent instrument controls and a visual audition surface. Legacy joystick and virtual pedal retain their original semantics. Additional pack ZIP import requires a local archive with explicit license information.

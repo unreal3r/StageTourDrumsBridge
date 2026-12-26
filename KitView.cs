@@ -35,7 +35,7 @@ internal sealed class KitView : Control {
   using var panel=new SolidBrush(Color.FromArgb(30,34,41));g.FillRectangle(panel,0,0,610,300);
   using var header=new SolidBrush(connected?Color.MediumSeaGreen:Color.FromArgb(150,160,174));
   using var titleFont=new Font("Segoe UI",13.333f,FontStyle.Bold,GraphicsUnit.Pixel);using var labelFont=new Font("Segoe UI",12,FontStyle.Regular,GraphicsUnit.Pixel);using var smallFont=new Font("Segoe UI",10.667f,FontStyle.Regular,GraphicsUnit.Pixel);
-  g.DrawString(connected?(VirtualMode?"VIRTUAL KIT  |  ":"LIVE KIT  |  ")+(pedal==1?"HI-HAT OPEN":pedal==0?"HI-HAT CLOSED":"HI-HAT UNKNOWN"):"LIVE KIT  |  WAITING FOR INPUT",titleFont,header,12,8);
+  g.DrawString(connected?(VirtualMode?"VIRTUAL KIT  |  ":"LIVE KIT  |  ")+(KitActivity.DoubleKick&&!VirtualMode?"DOUBLE KICK":pedal==1?"HI-HAT OPEN":pedal==0?"HI-HAT CLOSED":"HI-HAT UNKNOWN"):"LIVE KIT  |  WAITING FOR INPUT",titleFont,header,12,8);
   using var rack=new Pen(Color.FromArgb(55,63,74),3);
   g.DrawLine(rack,65,84,545,84);g.DrawLine(rack,65,84,65,180);g.DrawLine(rack,545,84,545,180);
   long now=Stopwatch.GetTimestamp();
@@ -59,9 +59,9 @@ internal sealed class KitView : Control {
    }
    using(var counterFont=new Font(titleFont.FontFamily,fontSize,FontStyle.Bold,GraphicsUnit.Pixel))
     g.DrawString(counter,counterFont,center,new RectangleF(p.X-available/2,p.Y-12,available,24),fmt);
-   g.DrawString(labels[i],labelFont,center,new RectangleF(p.X-62,r.Bottom+3,124,18),fmt);
+   g.DrawString(i==8&&KitActivity.DoubleKick&&!VirtualMode?"Kick 2":labels[i],labelFont,center,new RectangleF(p.X-62,r.Bottom+3,124,18),fmt);
   }
   using var footer=new SolidBrush(Color.FromArgb(150,160,174));
-  g.DrawString("Session counters  |  pedal counts state changes  |  colours indicate decoded input",smallFont,footer,12,283);
+  g.DrawString(KitActivity.DoubleKick&&!VirtualMode?"Session counters  |  both pedals trigger kick":"Session counters  |  pedal counts state changes  |  colours indicate decoded input",smallFont,footer,12,283);
  }
 }
