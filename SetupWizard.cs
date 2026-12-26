@@ -113,7 +113,7 @@ internal sealed class SetupWizard:Form {
   string list=Execute(cli,"basic-loopback","list");
   if(list.IndexOf("Stage Tour Native",StringComparison.OrdinalIgnoreCase)>=0)return "Endpoint already exists; wait for Windows MIDI enumeration, then refresh.";
   if(Bridge.FindPort("Stage Tour Native")>=0)return "Endpoint already available.";
-  return Execute(cli,"basic-loopback","create","--name","Stage Tour Native","--save-to-config");
+  string result=Execute(cli,"basic-loopback","create","--name","Stage Tour Native","--save-to-config");return result.Length>500?result.Substring(0,500):result;
  }
  static string Execute(string cli,params string[] args){
   var psi=new ProcessStartInfo(cli){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
@@ -122,8 +122,7 @@ internal sealed class SetupWizard:Form {
   var stdout=p.StandardOutput.ReadToEndAsync();var stderr=p.StandardError.ReadToEndAsync();
   if(!p.WaitForExit(15000)){try{p.Kill(true);}catch{}throw new TimeoutException("MIDI CLI timed out. Refresh endpoints before retrying.");}
   string text=(stdout.GetAwaiter().GetResult()+" "+stderr.GetAwaiter().GetResult()).Trim();
-  if(text.Length>500)text=text.Substring(0,500);
-  if(p.ExitCode!=0)throw new InvalidOperationException("MIDI CLI failed: "+text);
+  if(p.ExitCode!=0)throw new InvalidOperationException("MIDI CLI failed: "+(text.Length>500?text.Substring(0,500):text));
   return String.IsNullOrWhiteSpace(text)?"Command completed. Refresh ports if needed.":text;
  }
  static void OpenLink(string url){try{Process.Start(new ProcessStartInfo(url){UseShellExecute=true});}catch(Exception ex){MessageBox.Show(ex.Message,"Open help");}}

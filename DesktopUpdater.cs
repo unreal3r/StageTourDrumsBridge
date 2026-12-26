@@ -14,11 +14,12 @@ internal static class DesktopUpdater {
 #else
  internal static readonly bool Lightweight=false;
 #endif
+ internal static bool IsPublishedPath(string path)=>!String.IsNullOrWhiteSpace(path)&&Path.IsPathFullyQualified(path)&&Path.GetExtension(path).Equals(".exe",StringComparison.OrdinalIgnoreCase)&&!Path.GetFileName(path).Contains(".download-",StringComparison.OrdinalIgnoreCase);
  internal static string Edition=>Lightweight?"Lightweight":"Standalone";
  static readonly HttpClient Http=new HttpClient { Timeout=TimeSpan.FromMinutes(3) };
  internal static async Task<bool> Check(IWin32Window owner,Action<string> status){
  string exe=Environment.ProcessPath;
- if(string.IsNullOrEmpty(exe)||!Path.GetFileName(exe).Equals("StageTourDrumsBridge.exe",StringComparison.OrdinalIgnoreCase))throw new Exception("Run the published executable to update.");
+ if(!IsPublishedPath(exe))throw new Exception("Run the published Windows executable from a writable folder to update.");
  status("Checking for updates...");
  string manifest=Lightweight?"desktop-lightweight-latest/update.json":"desktop-latest/update.json";
  using var doc=JsonDocument.Parse(await Http.GetStringAsync(Root+manifest));
@@ -51,7 +52,7 @@ internal static class DesktopUpdater {
  internal static void Apply(string[] args){
  string staged=Environment.ProcessPath;string target=args[2];string backup=target+".previous";
  try{
- if(!int.TryParse(args[1],out int pid)||!Path.GetDirectoryName(staged).Equals(Path.GetDirectoryName(target),StringComparison.OrdinalIgnoreCase)||!Path.GetFileName(target).Equals("StageTourDrumsBridge.exe",StringComparison.OrdinalIgnoreCase)||!staged.StartsWith(target+".download-",StringComparison.OrdinalIgnoreCase))throw new Exception("Invalid update target.");
+ if(!int.TryParse(args[1],out int pid)||!Path.GetDirectoryName(staged).Equals(Path.GetDirectoryName(target),StringComparison.OrdinalIgnoreCase)||!IsPublishedPath(target)||!staged.StartsWith(target+".download-",StringComparison.OrdinalIgnoreCase))throw new Exception("Invalid update target.");
  try{using var old=Process.GetProcessById(pid);if(!old.WaitForExit(30000))throw new Exception("Close the old bridge and retry.");}catch(ArgumentException){}
  string replacement=target+".replacement";
  File.Copy(staged,replacement,true);

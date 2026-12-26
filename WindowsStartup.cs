@@ -12,7 +12,7 @@ internal static class WindowsStartup {
   using var key=Registry.CurrentUser.CreateSubKey(Key,true);
   if(!enabled){key.DeleteValue(Name,false);return;}
   string exe=Environment.ProcessPath;
-  if(String.IsNullOrWhiteSpace(exe)||!Path.GetFileName(exe).Equals("StageTourDrumsBridge.exe",StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("Run the published executable from its permanent folder first.");
+  if(!DesktopUpdater.IsPublishedPath(exe))throw new InvalidOperationException("Run the published executable from its permanent folder first.");
   key.SetValue(Name,"\""+exe+"\" --startup",RegistryValueKind.String);
  }
 }
