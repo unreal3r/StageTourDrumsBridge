@@ -26,7 +26,7 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  readonly MidiProfile profile;
  readonly InputDecoder decoder;
  readonly long[] lastStrike=new long[8];
- readonly int retriggerMs;
+ readonly int retriggerMs;readonly string decoderName;
  long filtered;
  readonly int[] sounding=new int[8];
  readonly long[] off=new long[8];
@@ -34,8 +34,8 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  IntPtr device,midi,buffer; uint capacity; bool registered,wasOpen,previousPedal,previousDouble;volatile bool disposed;bool failing;
  long reports,edges,calls,sendTicks,sendMax,dispatchTicks,dispatchMax;
  public string Summary {get;private set;}="";
- public HidPlayback(string output,bool traditional,Action<string> status,Action tone=null,string identity="",Action<string> remember=null,MidiProfile profile=null,bool conservative=false,int retriggerMs=0,Action<DrumEvent> drums=null){
- decoder=new InputDecoder(conservative);this.retriggerMs=Math.Clamp(retriggerMs,0,50);this.profile=(profile??MidiProfile.Default()).Snapshot();this.identity=identity??"";this.remember=remember;this.tone=tone;this.drums=drums;this.traditional=traditional;this.status=status;wasOpen=traditional;
+ public HidPlayback(string output,bool traditional,Action<string> status,Action tone=null,string identity="",Action<string> remember=null,MidiProfile profile=null,bool conservative=false,int retriggerMs=0,Action<DrumEvent> drums=null,bool adaptive=false){
+ decoder=new InputDecoder(conservative,adaptive);decoderName=adaptive?"adaptive":conservative?"conservative":"standard";this.retriggerMs=Math.Clamp(retriggerMs,0,50);this.profile=(profile??MidiProfile.Default()).Snapshot();this.identity=identity??"";this.remember=remember;this.tone=tone;this.drums=drums;this.traditional=traditional;this.status=status;wasOpen=traditional;
  using(var proc=Process.GetCurrentProcess())cpuStart=proc.TotalProcessorTime;
  Bridge.HitCount=0;KitActivity.Reset();
  int port=drums==null&&tone==null?Bridge.FindPort(output):-1;if(tone==null&&drums==null&&port<0)throw new Exception("MIDI port unavailable");
@@ -76,11 +76,11 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  uint bits=(uint)(b|(c<<8));
  if(device==IntPtr.Zero){string name=DeviceName(h.device);bool known=identity.Length>0&&String.Equals(name,identity,StringComparison.OrdinalIgnoreCase);if(!known&&(identity.Length>0||b!=2||c!=2||d!=0))continue;device=h.device;if(!known&&name.Length>0){identity=name;remember?.Invoke(name);}seed=true;KitActivity.Connect(DrumInput.IsOpen(bits,traditional));status("Kit connected — HID playing");if(!known){decoder.Seed(InputDecoder.Snare);wasOpen=traditional;seed=false;continue;}}
  if(seed){seed=false;previousPedal=(bits&256)!=0;previousDouble=tone==null&&KitActivity.DoubleKick;wasOpen=!previousDouble&&DrumInput.IsOpen(bits,traditional);KitActivity.SetPedalQuiet(wasOpen);/* Known device: decode first report, including a wake-up strike. */}
- reports++;Decode(bits);
+ reports++;Decode(bits,d);
  }
  long elapsed=Stopwatch.GetTimestamp()-start;dispatchTicks+=elapsed;dispatchMax=Math.Max(dispatchMax,elapsed);edges++;
  }
- void Decode(uint bits){
+ void Decode(uint bits,byte detail){
  bool physical=(bits&256)!=0,dual=tone==null&&KitActivity.DoubleKick;
  bool changed=dual!=previousDouble;
  bool open=!dual&&DrumInput.IsOpen(bits,traditional);
@@ -89,7 +89,7 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  previousPedal=physical;previousDouble=dual;
  if(wasOpen!=open)drums?.Invoke(new DrumEvent(DrumPad.Pedal,open));
  if(wasOpen&&!open){if(sounding[2]!=0){Send(sounding[2]-1,0);sounding[2]=0;}if(!dual){Send(profile.Notes[9],profile.Velocity);Send(profile.Notes[9],0);}}
- wasOpen=open;long now=Stopwatch.GetTimestamp();byte rising=decoder.Step(bits);
+ wasOpen=open;long now=Stopwatch.GetTimestamp();byte rising=decoder.Step(bits,detail);
  for(int i=0;i<8;i++){
  if((rising&(1<<i))!=0){if(retriggerMs>0&&lastStrike[i]!=0&&now-lastStrike[i]<Stopwatch.Frequency*retriggerMs/1000){filtered++;continue;}lastStrike[i]=now;drums?.Invoke(new DrumEvent((DrumPad)i,open));if(tone!=null&&i==0)tone();if(sounding[i]!=0)Send(sounding[i]-1,0);int note=profile.Notes[DrumInput.NoteIndex((DrumPad)i,open)];Send(note,profile.Velocity);sounding[i]=note+1;off[i]=now+Stopwatch.Frequency*profile.Duration/1000;Interlocked.Increment(ref Bridge.HitCount);KitActivity.Hit(i);}
  }
@@ -101,7 +101,7 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  if(buffer!=IntPtr.Zero){Marshal.FreeHGlobal(buffer);buffer=IntPtr.Zero;}
  if(Handle!=IntPtr.Zero)DestroyHandle();
  double cpu;using(var proc=Process.GetCurrentProcess())cpu=(proc.TotalProcessorTime-cpuStart).TotalMilliseconds/Math.Max(1,clock.Elapsed.TotalMilliseconds)*100;
- Summary=FormattableString.Invariant($"HID hits: {Bridge.HitCount}; reports: {reports}; dispatch avg: {dispatchTicks*1000.0/Stopwatch.Frequency/Math.Max(1,edges):F3} ms; max: {dispatchMax*1000.0/Stopwatch.Frequency:F3} ms; MIDI calls: {calls}; avg: {sendTicks*1000.0/Stopwatch.Frequency/Math.Max(1,calls):F3} ms; max: {sendMax*1000.0/Stopwatch.Frequency:F3} ms; CPU: {cpu:F1}% of one logical core; ambiguous reports: {decoder.AmbiguousReports}; ambiguity-suppressed edges: {decoder.SuppressedEdges}; retrigger-filtered edges: {filtered}; retrigger setting: {retriggerMs} ms");
+ Summary=FormattableString.Invariant($"HID hits: {Bridge.HitCount}; decoder: {decoderName}; reports: {reports}; dispatch avg: {dispatchTicks*1000.0/Stopwatch.Frequency/Math.Max(1,edges):F3} ms; max: {dispatchMax*1000.0/Stopwatch.Frequency:F3} ms; MIDI calls: {calls}; avg: {sendTicks*1000.0/Stopwatch.Frequency/Math.Max(1,calls):F3} ms; max: {sendMax*1000.0/Stopwatch.Frequency:F3} ms; CPU: {cpu:F1}% of one logical core; ambiguous reports: {decoder.AmbiguousReports}; ambiguity-suppressed edges: {decoder.SuppressedEdges}; retrigger-filtered edges: {filtered}; retrigger setting: {retriggerMs} ms");
  }
  public bool IsDisposed=>disposed;
 }

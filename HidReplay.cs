@@ -6,19 +6,20 @@ using System.Text;
 
 internal static class HidReplay {
  sealed class State {
-  internal readonly InputDecoder Baseline=new InputDecoder(),Experimental=new InputDecoder(true);
-  internal readonly long[] BaseCounts=new long[8],ExperimentalCounts=new long[8];
-  internal readonly double[] Last=new double[8];
+  internal readonly InputDecoder Baseline=new InputDecoder(),Experimental=new InputDecoder(true),Adaptive=new InputDecoder(false,true);
+  internal readonly long[] BaseCounts=new long[8],ExperimentalCounts=new long[8],AdaptiveCounts=new long[8];
+  internal readonly double[] Last=new double[8],AdaptiveLast=new double[8];
   internal bool HasTime;internal double Time;
   internal long Reports,Filtered;
-  internal State(){Array.Fill(Last,double.NegativeInfinity);}
-  internal void Step(uint bits,double ms,int filter){
+  internal State(){Array.Fill(Last,double.NegativeInfinity);Array.Fill(AdaptiveLast,double.NegativeInfinity);}
+  internal void Step(uint bits,byte detail,double ms,int filter){
    if(HasTime&&ms<Time)throw new FormatException("Capture timestamps are not ordered within a device.");
    Time=ms;HasTime=true;Reports++;
-   byte a=Baseline.Step(bits),b=Experimental.Step(bits);
+   byte a=Baseline.Step(bits),b=Experimental.Step(bits),c=Adaptive.Step(bits,detail);
    for(int i=0;i<8;i++){
     if((a&(1<<i))!=0)BaseCounts[i]++;
-    if((b&(1<<i))!=0){if(ms-Last[i]<filter){Filtered++;continue;}Last[i]=ms;ExperimentalCounts[i]++;}
+    if((b&(1<<i))!=0){if(ms-Last[i]<filter)Filtered++;else{Last[i]=ms;ExperimentalCounts[i]++;}}
+    if((c&(1<<i))!=0&&ms-AdaptiveLast[i]>=filter){AdaptiveLast[i]=ms;AdaptiveCounts[i]++;}
    }
   }
  }
@@ -33,15 +34,15 @@ internal static class HidReplay {
    byte[] b;try{b=Convert.FromHexString(hex);}catch(FormatException){throw new FormatException("Invalid hex at row "+lineNumber);}
    if(b[0]!=0||b[4]!=0||(b[1]&~63)!=0||(b[2]&~3)!=0){skipped++;continue;}
    if(!states.TryGetValue(id,out State state)){if(states.Count>=64)throw new FormatException("Too many devices in capture.");state=new State();states.Add(id,state);}
-   state.Step((uint)(b[1]|(b[2]<<8)),ms,retriggerMs);
+   state.Step((uint)(b[1]|(b[2]<<8)),b[3],ms,retriggerMs);
   }
   var result=new StringBuilder();result.AppendLine("--- Offline HID replay (no MIDI) ---");
-  result.AppendLine("Baseline vs conservative + "+retriggerMs+" ms retrigger filter. First report decoded; no live snare identification. Device streams kept separate.");
+  result.AppendLine("Baseline vs conservative vs adaptive + "+retriggerMs+" ms retrigger filter. First report decoded; no live snare identification. Device streams kept separate.");
   result.AppendLine("Compatible report streams: "+states.Count+"; other reports skipped: "+skipped);
   string[] names={"Snare","Kick","Hi-hat","Crash","Ride","Yellow tom","Blue tom","Green tom"};
   foreach(var entry in states){
    State s=entry.Value;result.AppendLine("Device "+entry.Key+": "+s.Reports+" reports; ambiguous reports "+s.Experimental.AmbiguousReports+"; ambiguity-suppressed edges "+s.Experimental.SuppressedEdges+"; retrigger-filtered edges "+s.Filtered);
-   for(int i=0;i<8;i++)result.AppendLine(names[i]+": "+s.BaseCounts[i]+" baseline / "+s.ExperimentalCounts[i]+" experimental");
+   for(int i=0;i<8;i++)result.AppendLine(names[i]+": "+s.BaseCounts[i]+" baseline / "+s.ExperimentalCounts[i]+" conservative / "+s.AdaptiveCounts[i]+" adaptive");
   }
   result.AppendLine("Counts are decoded edges, not physical ground truth. Review marked strikes and compare with actual playing.");
   return result.ToString();

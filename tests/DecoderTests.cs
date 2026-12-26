@@ -19,6 +19,20 @@ internal static class DecoderTests {
   Equal(x.Step(40|516),0,"ambiguous held");Equal(x.Step(40),0,"tom released");x.Step(0);
   Equal(x.Step(40|516),108,"fully simultaneous ambiguity retained rather than guessed");
   x.Reset();Equal(x.Step(18),3,"experimental independent hits");
+  var ad=new InputDecoder(false,true);
+  void Sequence(uint[] reports,byte[] expected,string label){ad.Reset();for(int i=0;i<reports.Length;i++)Equal(ad.Step(reports[i]),expected[i],label+" "+i);}
+  foreach(uint color in new uint[]{8,4,1}){
+   uint cym=32|color,tom=512|color;byte cb=(byte)(color==8?4:color==4?8:16),tb=(byte)(cb<<3);
+   Sequence(new[]{cym,cym|514,514u,0u},new byte[]{cb,1,0,0},"cym then snare");
+   Sequence(new[]{514u,cym|514,cym,0u},new byte[]{1,cb,0,0},"snare then cym");
+   Sequence(new[]{cym|514,0u},new byte[]{(byte)(cb|1),0},"simultaneous snare cym");
+   Sequence(new[]{16u,cym|530,530u,16u,0u},new byte[]{2,(byte)(cb|1),0,0,0},"kick snare cym");
+   Sequence(new[]{cym,cym|tom,tom,0u},new byte[]{cb,tb,0,0},"same color cym then tom");
+   Sequence(new[]{tom,cym|tom,cym,0u},new byte[]{tb,cb,0,0},"same color tom then cym");
+   Sequence(new[]{tom,0u,tom,tom,0u,tom},new byte[]{tb,0,tb,0,0,tb},"fast roll no filter");
+  }
+  Sequence(new uint[]{40,40|516,40,0},new byte[]{4,64,0,0},"mixed colors");
+  Sequence(new uint[]{2,514,0,2,514,0},new byte[]{1,0,0,1,0,0},"partial snare report");
   var events=new System.Collections.Generic.List<DrumEvent>();var v=new VirtualInput(events.Add);
   v.Down(DrumPad.Snare);v.Down(DrumPad.Snare);v.Up(DrumPad.Snare);v.Down(DrumPad.Snare);
   if(events.Count!=2)throw new Exception("Virtual key repeat suppression");

@@ -19,7 +19,7 @@ internal sealed class SoundEditor:Form {
  readonly string endpoint;readonly int master;
  WasapiTone.DrumRenderer preview;
  HidSession previewInput;
- readonly bool traditional,conservative;readonly int retriggerMs;readonly string identity;readonly Action<string> remember;
+ readonly bool traditional,conservative,adaptive;readonly int retriggerMs;readonly string identity;readonly Action<string> remember;
  readonly System.Windows.Forms.Timer edits=new System.Windows.Forms.Timer{Interval=45},health=new System.Windows.Forms.Timer{Interval=500};
  readonly int[] revisions=new int[10];readonly bool[] dirty=new bool[10];
  bool ending,preparing;string inputStatus="";
@@ -32,8 +32,8 @@ internal sealed class SoundEditor:Form {
  static readonly Color Surface=Color.FromArgb(35,39,47);
  static string BoundsFile=>Path.Combine(SoundPack.Root,"editor-window.txt");
  internal SoundPreset Result=>preset.Copy();
- internal SoundEditor(SoundPreset source,string endpoint,int master,bool traditional,string identity,Action<string> remember,bool conservative,int retriggerMs){
-  preset=source.Copy();this.endpoint=endpoint;this.master=master;this.traditional=traditional;this.identity=identity;this.remember=remember;this.conservative=conservative;this.retriggerMs=retriggerMs;
+ internal SoundEditor(SoundPreset source,string endpoint,int master,bool traditional,string identity,Action<string> remember,bool conservative,int retriggerMs,bool adaptive){
+  preset=source.Copy();this.endpoint=endpoint;this.master=master;this.traditional=traditional;this.identity=identity;this.remember=remember;this.conservative=conservative;this.adaptive=adaptive;this.retriggerMs=retriggerMs;
   SuspendLayout();SetStyle(ControlStyles.OptimizedDoubleBuffer|ControlStyles.AllPaintingInWmPaint,true);
   Text="Custom drum kit";StartPosition=FormStartPosition.Manual;AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
   BackColor=Color.FromArgb(23,25,30);ForeColor=Color.FromArgb(231,235,242);Font=new Font("Segoe UI",10);
@@ -188,7 +188,7 @@ internal sealed class SoundEditor:Form {
    var renderer=preview;
    inputStatus="Waiting for physical kit; Preview buttons also work.";
    feedback.Text=inputStatus;
-   try{previewInput=new HidSession("",traditional,message=>Post(()=>{inputStatus=message;feedback.Text=inputStatus;}),null,identity,id=>Post(()=>remember?.Invoke(id)),MidiProfile.Default(),conservative,retriggerMs,renderer.Hit);}
+   try{previewInput=new HidSession("",traditional,message=>Post(()=>{inputStatus=message;feedback.Text=inputStatus;}),null,identity,id=>Post(()=>remember?.Invoke(id)),MidiProfile.Default(),conservative,retriggerMs,renderer.Hit,adaptive);}
    catch(Exception ex){inputStatus="Physical input unavailable: "+ex.Message+" — Preview buttons remain available.";feedback.Text=inputStatus;}
    health.Start();
   }catch(Exception ex){feedback.Text="Preview audio unavailable: "+ex.Message;}
