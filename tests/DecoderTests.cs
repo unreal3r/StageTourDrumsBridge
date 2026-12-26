@@ -26,11 +26,16 @@ internal static class DecoderTests {
   if(events.Count!=5||!events[3].HiHatOpen||events[4].HiHatOpen||events[4].Pad!=DrumPad.Pedal)throw new Exception("Virtual pedal state");
   for(int i=0;i<8;i++){if(DrumInput.NoteIndex((DrumPad)i,false)!=i||DrumInput.NoteIndex((DrumPad)i,true)!=(i==2?8:i))throw new Exception("Shared note mapping");}
   if(DrumInput.NoteIndex(DrumPad.Pedal,false)!=9||!DrumInput.IsOpen(256,false)||DrumInput.IsOpen(256,true))throw new Exception("Shared pedal mapping");
-  var mixer=new DrumMixer(48000,100);var buffer=new float[480];
+  var mixer=new DrumMixer(48000,100);var buffer=new float[960];
   if(mixer.Render(buffer,480))throw new Exception("Mixer idle");
   mixer.Hit(new DrumEvent(DrumPad.Snare,false));mixer.Hit(new DrumEvent(DrumPad.Kick,false));if(!mixer.Render(buffer,480)||!Array.Exists(buffer,x=>Math.Abs(x)>.01f))throw new Exception("Mixer polyphony");
   for(int i=0;i<480;i++)if(!float.IsFinite(buffer[i])||Math.Abs(buffer[i])>1)throw new Exception("Mixer bounds");
   for(int i=0;i<300;i++)mixer.Hit(new DrumEvent(DrumPad.HiHat,true));if(mixer.Dropped!=44)throw new Exception("Mixer queue bounds");mixer.Render(buffer,480);
-  Console.WriteLine("Decoder, virtual input and mixer regression tests passed.");
+  using(var wav=new System.IO.MemoryStream()){
+   using(var writer=new System.IO.BinaryWriter(wav,System.Text.Encoding.ASCII,true)){writer.Write(System.Text.Encoding.ASCII.GetBytes("RIFF"));writer.Write(40);writer.Write(System.Text.Encoding.ASCII.GetBytes("WAVEfmt "));writer.Write(16);writer.Write((short)1);writer.Write((short)2);writer.Write(48000);writer.Write(192000);writer.Write((short)4);writer.Write((short)16);writer.Write(System.Text.Encoding.ASCII.GetBytes("data"));writer.Write(4);writer.Write((short)16384);writer.Write((short)-8192);}
+   wav.Position=0;var sample=WaveSample.Read(wav,48000);if(sample.Length!=2||sample[0]!=.5f||sample[1]!=-.25f)throw new Exception("Stereo WAV decoding");
+   var bank=new float[10][];for(int i=0;i<10;i++)bank[i]=sample;var stereoMixer=new DrumMixer(48000,100,bank);stereoMixer.Hit(new DrumEvent(DrumPad.Snare,false));var pair=new float[2];stereoMixer.Render(pair,1);if(pair[0]!=.5f||pair[1]!=-.25f)throw new Exception("Stereo mixer channel preservation");
+  }
+  Console.WriteLine("Decoder, virtual input, stereo mixer and WAV regression tests passed.");
  }
 }

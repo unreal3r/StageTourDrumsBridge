@@ -9,5 +9,6 @@
   <Compile Include="../InputDecoder.cs" Link="InputDecoder.cs" />
   <Compile Include="../DrumInput.cs" Link="DrumInput.cs" />
   <Compile Include="../DrumMixer.cs" Link="DrumMixer.cs" />
+  <Compile Include="../WaveSample.cs" Link="WaveSample.cs" />
  </ItemGroup>
 </Project>

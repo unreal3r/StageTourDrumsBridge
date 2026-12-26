@@ -11,9 +11,9 @@ internal sealed class DrumMixer {
  internal int Dropped=>System.Threading.Volatile.Read(ref dropped);
  internal int Stolen=>System.Threading.Volatile.Read(ref stolen);
  struct Voice {internal int Sample,Position,Fade;internal bool Active;}
- internal DrumMixer(int rate,int volume){
+ internal DrumMixer(int rate,int volume,float[][] recorded=null){
   this.rate=rate;Volume=volume;
-  for(int i=0;i<10;i++)samples[i]=Generate(i,rate);
+  for(int i=0;i<10;i++){if(recorded!=null){samples[i]=recorded[i];continue;}var mono=Generate(i,rate);var stereo=new float[mono.Length*2];for(int j=0;j<mono.Length;j++)stereo[j*2]=stereo[j*2+1]=mono[j];samples[i]=stereo;}
  }
  internal int Volume{get=>System.Threading.Volatile.Read(ref volume);set=>System.Threading.Volatile.Write(ref volume,Math.Clamp(value,0,100));}
  internal void Hit(DrumEvent e){
@@ -30,18 +30,18 @@ internal sealed class DrumMixer {
    if(slot<0){slot=0;for(int i=1;i<voices.Length;i++)if(voices[i].Position>voices[slot].Position)slot=i;System.Threading.Interlocked.Increment(ref stolen);}
    voices[slot]=new Voice{Active=true,Sample=index};
   }
-  Array.Clear(destination,0,frames);
+  Array.Clear(destination,0,frames*2);
   bool active=false;float gain=Volume/100f;
   for(int j=0;j<voices.Length;j++){
    ref var v=ref voices[j];if(!v.Active)continue;active=true;var sample=samples[v.Sample];
    for(int i=0;i<frames;i++){
-    if(v.Position>=sample.Length){v.Active=false;break;}
+    if(v.Position>=sample.Length/2){v.Active=false;break;}
     float f=v.Fade>0?v.Fade/(float)Math.Max(1,rate/200):1;
-    destination[i]+=sample[v.Position++]*f;
+    destination[i*2]+=sample[v.Position*2]*f;destination[i*2+1]+=sample[v.Position*2+1]*f;v.Position++;
     if(v.Fade>0&&--v.Fade==0){v.Active=false;break;}
    }
   }
-  for(int i=0;i<frames;i++)destination[i]=Math.Clamp(destination[i]*gain,-1f,1f);
+  for(int i=0;i<frames*2;i++)destination[i]=Math.Clamp(destination[i]*gain,-1f,1f);
   return active;
  }
  static float[] Generate(int index,int rate){

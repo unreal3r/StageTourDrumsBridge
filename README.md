@@ -2,7 +2,7 @@
 
 A low-latency Windows MIDI bridge for the Stage Tour drum kit, designed for Superior Drummer 3 and other MIDI-compatible drum instruments.
 
-**Current desktop version: 0.17.0 (experimental)**
+**Current desktop version: 0.18.0 (experimental)**
 
 Play your kit without Joystick Gremlin, vJoy, MJoy or loopMIDI running in the background. The bridge reads the physical controller in PC 2 mode and sends MIDI through Windows MIDI Services. A loopMIDI fallback is still available.
 
@@ -85,6 +85,10 @@ Use Stop to finish a session and view polling statistics. If the kit is not dete
 The included project uses SD3's default MIDI mapping with the additional low tom configured. A custom MIDI mapping preset is not required for this setup. Users need their own licensed Superior Drummer 3 and core sound library; no sample libraries are distributed here.
 
 See the [SD3 setup guide](presets/SD3/README.md) for additional mapping details.
+
+## Acoustic sound pack (0.18.0)
+
+Enable Standalone drums, stop playback and click Download acoustic kit. The app downloads Audizer's 54 MB Big Rusty WAV archive with explicit consent, verifies the published SHA-256, extracts ten hard-hit recordings and the license to local application data, and selects Big Rusty. Source: https://audizer.com/free-drum-kits/big-rusty/ (CC0 1.0; original recordings Karoryfer Samples, stereo mix Audizer). Sound files remain separate from application updates. Generated test sounds remain selectable. The stereo mixer preloads mono/stereo PCM16/24/32 or float32 WAV and linearly resamples to the audio endpoint rate. No disk reads during playback. Fixed hard-hit samples are intentional because velocity is not available from the hardware. Custom mapping and additional presets follow later. The download and real archive contents require end-to-end testing.
 
 ## Standalone drum audio (0.17.0)
 
