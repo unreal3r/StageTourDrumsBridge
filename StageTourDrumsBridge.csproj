@@ -5,7 +5,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AssemblyName>StageTourDrumsBridge</AssemblyName>
-    <Version>0.18.9</Version>
+    <Version>0.18.10</Version>
     <ApplicationIcon>assets/StageTour.ico</ApplicationIcon>
     <Nullable>disable</Nullable>
   </PropertyGroup>

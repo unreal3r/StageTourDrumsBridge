@@ -59,8 +59,8 @@ internal sealed class InputDecoder {
    if(hc)result|=cym;
    if(ht)result|=tom;
    if(hc||ht){
-    if(hc&&!ht&&newT&&!snare)result|=tom;
-    if(ht&&!hc&&newC)result|=cym;
+    if(hc&&!ht&&newT&&!snare&&newColors==0)result|=tom;
+    if(ht&&!hc&&newC&&newColors==0)result|=cym;
     continue;
    }
    if(snare){result|=cym;continue;}

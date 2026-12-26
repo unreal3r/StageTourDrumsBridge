@@ -13,14 +13,14 @@ internal sealed class SoundPackPicker:Form{
   BackColor=Color.FromArgb(23,25,30);ForeColor=Color.FromArgb(231,235,242);Font=new Font("Segoe UI",10);
   var shell=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(12)};
   shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));shell.RowStyles.Add(new RowStyle(SizeType.AutoSize));shell.RowStyles.Add(new RowStyle(SizeType.Percent,100));shell.RowStyles.Add(new RowStyle(SizeType.AutoSize));shell.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-  shell.Controls.Add(new Label{AutoSize=true,Text="Choose optional CC0 sound packs to download from Audizer."},0,0);
+  shell.Controls.Add(new Label{AutoSize=true,Text="Choose free sound packs from Audizer (CC0 or CC BY 4.0)."},0,0);
   list.Dock=DockStyle.Fill;list.CheckOnClick=true;list.BackColor=Color.FromArgb(35,39,47);list.ForeColor=ForeColor;list.IntegralHeight=false;
   available=SoundCatalog.Packs.Where(p=>!p.Installed).ToList();bool bigAvailable=!SoundPack.FullInstalled;
   if(bigAvailable)list.Items.Add("Big Rusty — rock acoustic (54 MB)");
   foreach(var p in available)list.Items.Add(p.ToString());
   shell.Controls.Add(list,0,1);
   string installed=String.Join(", ",SoundCatalog.Packs.Where(p=>p.Installed).Select(p=>p.Name).Prepend(SoundPack.FullInstalled?"Big Rusty":"").Where(x=>x.Length>0));
-  shell.Controls.Add(new Label{AutoSize=true,MaximumSize=new Size(570,0),Text="Installed: "+(installed.Length==0?"none":installed)+Environment.NewLine+"All downloaded samples appear in the custom kit editor."},0,2);
+  shell.Controls.Add(new Label{AutoSize=true,MaximumSize=new Size(570,0),Text="Installed: "+(installed.Length==0?"none":installed)+Environment.NewLine+"Samples appear in the kit editor. CC BY packs require credit: Drum samples provided by DrumGizmo.org."},0,2);
   var actions=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill};
   var all=new DarkButton{Text="Select all",AutoSize=true};var download=new DarkButton{Text="Download selected",AutoSize=true};var cancel=new DarkButton{Text="Close",AutoSize=true};
   foreach(var b in new[]{all,download,cancel}){b.FlatStyle=FlatStyle.Flat;b.BackColor=Color.FromArgb(44,49,58);actions.Controls.Add(b);}
