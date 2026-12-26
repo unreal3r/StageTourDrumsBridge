@@ -10,6 +10,9 @@ internal sealed class KitView : Control {
  readonly Color[] colors={Color.FromArgb(239,82,82),Color.Silver,Color.Gold,Color.DodgerBlue,Color.MediumSeaGreen,Color.Gold,Color.DodgerBlue,Color.MediumSeaGreen,Color.Gold};
  readonly PointF[] positions={new PointF(80,144),new PointF(420,232),new PointF(90,49),new PointF(300,36),new PointF(510,49),new PointF(220,130),new PointF(360,130),new PointF(500,144),new PointF(180,232)};
  readonly long[] counts=new long[9],last=new long[9];
+ internal bool VirtualMode{get;set;}
+ internal event Action<DrumPad> PadClicked;
+ protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);if(!VirtualMode||e.Button!=MouseButtons.Left)return;float scale=Math.Min(Width/610f,Height/300f);if(scale<=0)return;float x=(e.X-(Width-610*scale)/2)/scale,y=(e.Y-(Height-300*scale)/2)/scale;for(int i=0;i<positions.Length;i++){var p=positions[i];bool pedalShape=i==1||i==8,cymbal=i>=2&&i<=4;float rx=pedalShape?24:cymbal?44:35,ry=pedalShape?22:cymbal?16:35;float dx=(x-p.X)/rx,dy=(y-p.Y)/ry;if(pedalShape?Math.Abs(dx)<=1&&Math.Abs(dy)<=1:dx*dx+dy*dy<=1){PadClicked?.Invoke((DrumPad)i);return;}}}
  bool connected;int pedal=-1;bool animating;
  public KitView(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);Size=new Size(610,300);AccessibleName="Live drum kit activity";}
  internal void RefreshActivity(){
@@ -32,7 +35,7 @@ internal sealed class KitView : Control {
   using var panel=new SolidBrush(Color.FromArgb(30,34,41));g.FillRectangle(panel,0,0,610,300);
   using var header=new SolidBrush(connected?Color.MediumSeaGreen:Color.FromArgb(150,160,174));
   using var titleFont=new Font("Segoe UI",13.333f,FontStyle.Bold,GraphicsUnit.Pixel);using var labelFont=new Font("Segoe UI",12,FontStyle.Regular,GraphicsUnit.Pixel);using var smallFont=new Font("Segoe UI",10.667f,FontStyle.Regular,GraphicsUnit.Pixel);
-  g.DrawString(connected?"LIVE KIT  |  "+(pedal==1?"HI-HAT OPEN":pedal==0?"HI-HAT CLOSED":"HI-HAT UNKNOWN"):"LIVE KIT  |  WAITING FOR INPUT",titleFont,header,12,8);
+  g.DrawString(connected?(VirtualMode?"VIRTUAL KIT  |  ":"LIVE KIT  |  ")+(pedal==1?"HI-HAT OPEN":pedal==0?"HI-HAT CLOSED":"HI-HAT UNKNOWN"):"LIVE KIT  |  WAITING FOR INPUT",titleFont,header,12,8);
   using var rack=new Pen(Color.FromArgb(55,63,74),3);
   g.DrawLine(rack,65,84,545,84);g.DrawLine(rack,65,84,65,180);g.DrawLine(rack,545,84,545,180);
   long now=Stopwatch.GetTimestamp();

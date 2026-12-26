@@ -2,7 +2,7 @@
 
 A low-latency Windows MIDI bridge for the Stage Tour drum kit, designed for Superior Drummer 3 and other MIDI-compatible drum instruments.
 
-**Current desktop version: 0.15.3 (experimental)**
+**Current desktop version: 0.16.0 (experimental)**
 
 Play your kit without Joystick Gremlin, vJoy, MJoy or loopMIDI running in the background. The bridge reads the physical controller in PC 2 mode and sends MIDI through Windows MIDI Services. A loopMIDI fallback is still available.
 
@@ -85,6 +85,10 @@ Use Stop to finish a session and view polling statistics. If the kit is not dete
 The included project uses SD3's default MIDI mapping with the additional low tom configured. A custom MIDI mapping preset is not required for this setup. Users need their own licensed Superior Drummer 3 and core sound library; no sample libraries are distributed here.
 
 See the [SD3 setup guide](presets/SD3/README.md) for additional mapping details.
+
+## Virtual kit and shared input mapping (0.16.0)
+
+Stop physical playback and open Virtual kit. Click the pads or use A/S/D/F for snare and toms, Q/W/E for cymbals, Space for kick, and Shift for an open hi-hat (release closes it). The pedal shape or Toggle hi-hat button toggles the virtual pedal. Simulate 16 hits generates 16 snare strikes plus four kicks. The virtual session can run without MIDI or hardware (visual only), or send the selected profile to an available MIDI endpoint. It never runs concurrently with physical playback. The platform-neutral DrumInput contract and note mapping are shared by both physical paths and virtual input, with regression tests. Built-in audio is not yet implemented; macOS and YARG remain future work.
 
 ## MIDI endpoint recovery (0.15.3)
 

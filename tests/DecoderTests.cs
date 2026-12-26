@@ -19,6 +19,13 @@ internal static class DecoderTests {
   Equal(x.Step(40|516),0,"ambiguous held");Equal(x.Step(40),0,"tom released");x.Step(0);
   Equal(x.Step(40|516),108,"fully simultaneous ambiguity retained rather than guessed");
   x.Reset();Equal(x.Step(18),3,"experimental independent hits");
-  Console.WriteLine("Decoder regression tests passed.");
+  var events=new System.Collections.Generic.List<DrumEvent>();var v=new VirtualInput(events.Add);
+  v.Down(DrumPad.Snare);v.Down(DrumPad.Snare);v.Up(DrumPad.Snare);v.Down(DrumPad.Snare);
+  if(events.Count!=2)throw new Exception("Virtual key repeat suppression");
+  v.Down(DrumPad.Pedal);v.Down(DrumPad.HiHat);v.ReleaseAll();
+  if(events.Count!=5||!events[3].HiHatOpen||events[4].HiHatOpen||events[4].Pad!=DrumPad.Pedal)throw new Exception("Virtual pedal state");
+  for(int i=0;i<8;i++){if(DrumInput.NoteIndex((DrumPad)i,false)!=i||DrumInput.NoteIndex((DrumPad)i,true)!=(i==2?8:i))throw new Exception("Shared note mapping");}
+  if(DrumInput.NoteIndex(DrumPad.Pedal,false)!=9||!DrumInput.IsOpen(256,false)||DrumInput.IsOpen(256,true))throw new Exception("Shared pedal mapping");
+  Console.WriteLine("Decoder and virtual input regression tests passed.");
  }
 }

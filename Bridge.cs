@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
 public static class Bridge {
- public const string Version="0.15.3";
+ public const string Version="0.16.0";
  public static volatile bool StopRequested;
  public static long HitCount;
  public static bool BoostPriority;
@@ -84,7 +84,7 @@ public static class Bridge {
  for(int k=0;k<3;k++){active[2+k]=Down(j.buttons,colors[k])&&Down(j.buttons,6);active[5+k]=Down(j.buttons,colors[k])&&Down(j.buttons,10);}
  for(int k=0;k<8;k++){
  if(sounding[k]&&now>=off[k]){Send(h,sentNotes[k],0,profile);sounding[k]=false;}
- if(active[k]&&!held[k]){if(tone!=null&&k==0)tone();if(sounding[k])Send(h,sentNotes[k],0,profile);sentNotes[k]=(k==2&&open)?profile.Notes[8]:notes[k];Send(h,sentNotes[k],profile.Velocity,profile);sounding[k]=true;off[k]=now+profile.Duration;hits++;Interlocked.Increment(ref HitCount);KitActivity.Hit(k);}
+ if(active[k]&&!held[k]){if(tone!=null&&k==0)tone();if(sounding[k])Send(h,sentNotes[k],0,profile);sentNotes[k]=notes[DrumInput.NoteIndex((DrumPad)k,open)];Send(h,sentNotes[k],profile.Velocity,profile);sounding[k]=true;off[k]=now+profile.Duration;hits++;Interlocked.Increment(ref HitCount);KitActivity.Hit(k);}
  held[k]=active[k];
  }
  }

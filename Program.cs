@@ -49,6 +49,7 @@ public sealed class BridgeWindow:Form {
  readonly ToolStripMenuItem trayState=new ToolStripMenuItem(),trayStart=new ToolStripMenuItem("Start bridge"),trayStop=new ToolStripMenuItem("Stop bridge");
  bool exitRequested,operationBusy,startupLaunch,initializingTray;
  readonly KitView kitView=new KitView();
+ readonly Button virtualKit=new DarkButton();
  readonly TextBox log=new TextBox();
  readonly System.Windows.Forms.Timer tick=new System.Windows.Forms.Timer();
  readonly string settings=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"StageTourDrumsBridge","settings.txt");
@@ -66,7 +67,7 @@ public sealed class BridgeWindow:Form {
  traditional.Text="Traditional pedal (press closes)";fast.Text="Fast 1 kHz polling (higher CPU)";auto.Text="Start after snare detection";foreach(var cb in new[]{traditional,fast,auto}){cb.AutoSize=true;panel.Controls.Add(cb);}fast.Checked=true;auto.Checked=true;priority.Text="Above-normal input thread priority (experimental)";priority.AutoSize=true;panel.Controls.Add(priority);directHid.Text="Direct HID playback (recommended)";directHid.Checked=true;directHid.AutoSize=true;panel.Controls.Add(directHid);
  minimizeTray.Text="Minimise to system tray";closeTray.Text="Close to system tray";startWindows.Text="Start with Windows";
  foreach(var cb in new[]{minimizeTray,closeTray,startWindows}){cb.AutoSize=true;panel.Controls.Add(cb);}
- Row(panel,"",play,stop,update,setup);setup.Text="Setup";setup.Click+=(s,e)=>RunSetup(false);play.Text="Start";stop.Text="Stop";raw.Text="Diagnostics";update.Text="Update"; 
+ Row(panel,"",play,stop,update,setup,virtualKit);virtualKit.Text="Virtual kit";virtualKit.Click+=(s,e)=>OpenVirtualKit();setup.Text="Setup";setup.Click+=(s,e)=>RunSetup(false);play.Text="Start";stop.Text="Stop";raw.Text="Diagnostics";update.Text="Update"; 
  testMode.Text="Test mode / advanced diagnostics";testMode.AutoSize=true;panel.Controls.Add(testMode);
  testPanel.AutoSize=true;testPanel.AutoSizeMode=AutoSizeMode.GrowAndShrink;testPanel.FlowDirection=FlowDirection.TopDown;testPanel.WrapContents=false;panel.Controls.Add(testPanel);
  latencyTest.Text="Latency test (snare beep, no MIDI)";latencyTest.AutoSize=true;testPanel.Controls.Add(latencyTest);
@@ -95,6 +96,19 @@ public sealed class BridgeWindow:Form {
  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
  protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);int enabled=1;try{if(DwmSetWindowAttribute(Handle,20,ref enabled,4)!=0)DwmSetWindowAttribute(Handle,19,ref enabled,4);}catch(DllNotFoundException){}catch(EntryPointNotFoundException){}}
  static readonly Color Canvas=Color.FromArgb(23,25,30), Surface=Color.FromArgb(35,39,47), Ink=Color.FromArgb(231,235,242), Muted=Color.FromArgb(160,170,184), Border=Color.FromArgb(65,73,87);
+ void OpenVirtualKit(){
+  if(operationBusy||recoveryRunning||requested||worker!=null||hidPlayback!=null||capture!=null)return;
+  detecting=diagnosing=false;
+  string port=null;RefreshMidiPorts();
+  if(output.SelectedItem is string available){
+   var choice=MessageBox.Show(this,"Send virtual drum hits to "+available+"?\nYes: MIDI output. No: visual-only testing. Cancel: return.","Virtual kit",MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question);
+   if(choice==DialogResult.Cancel)return;if(choice==DialogResult.Yes)port=available;
+  }
+  operationBusy=true;SetBusy(true);stop.Enabled=false;
+  try{using var window=new VirtualKitWindow(SelectedProfile,port);window.ShowDialog(this);}
+  catch(Exception ex){status.Text="Virtual kit: "+ex.Message;AppendLog(status.Text);}
+  finally{operationBusy=false;SetBusy(false);RefreshTray();}
+ }
  void RunSetup(bool first){
   if(operationBusy||recoveryRunning||requested||worker!=null||hidPlayback!=null||capture!=null)return;
   detecting=diagnosing=false;operationBusy=true;SetBusy(true);stop.Enabled=false;
@@ -284,7 +298,7 @@ public sealed class BridgeWindow:Form {
  void BeginDetect(){if(worker!=null||capture!=null)return;RefreshDevices();baseline.Clear();foreach(uint id in Bridge.Devices())baseline[id]=Bridge.ReadButtons(id);detecting=true;deadline=DateTime.UtcNow.AddSeconds(15);status.Text="Hit the red snare to identify your kit (15 seconds).";}
  void StartPlaying(){if(worker!=null||capture!=null||hidPlayback!=null)return;if(directHid.Checked){StartHidPlayback();return;}if(devices.SelectedItem==null||(!latencyTest.Checked&&output.SelectedItem==null)){status.Text="No controller or MIDI port. Refresh after connecting.";return;}detecting=diagnosing=false;SaveSettings();Bridge.BoostPriority=priority.Checked;try{BeginTone();worker=Bridge.Start((uint)devices.SelectedItem,output.SelectedItem as string??"",traditional.Checked,fast.Checked,tone==null?null:new Action(tone.Hit),latencyTest.Checked?MidiProfile.Default():SelectedProfile.Snapshot());status.Text=tone!=null?"Latency test: strike red snare":"Playing";SetBusy(true);}catch(Exception ex){EndTone();status.Text=ex.Message.Split('\n')[0];AppendLog(ex.Message);}}
  void SetOptimisedControls(bool idle){queuePeriods.Enabled=stereoTest.Enabled=rawAudio.Enabled=idle&&latencyTest.Checked&&audioEngine.SelectedIndex==4;}
- void SetBusy(bool busy){foreach(Control c in new Control[]{devices,output,traditional,fast,auto,priority,directHid,play,detect,refresh,raw,update,hid,latencyTest,testMode,forget,profilePicker,conservative,retrigger,replay,setup,recoverMidi})c.Enabled=!busy;UpdateProfileButtons();conservative.Enabled=retrigger.Enabled=!busy&&directHid.Checked;fast.Visible=priority.Visible=!directHid.Checked;fast.Enabled=priority.Enabled=devices.Enabled=!busy&&!directHid.Checked;audioEngine.Enabled=audioDevice.Enabled=toneVolume.Enabled=!busy&&latencyTest.Checked;SetOptimisedControls(!busy);recoverMidi.Enabled=!operationBusy&&!recoveryRunning&&worker==null&&hidPlayback==null&&capture==null;stop.Enabled=true;}
+ void SetBusy(bool busy){foreach(Control c in new Control[]{devices,output,traditional,fast,auto,priority,directHid,play,detect,refresh,raw,update,hid,latencyTest,testMode,forget,profilePicker,conservative,retrigger,replay,setup,recoverMidi,virtualKit})c.Enabled=!busy;UpdateProfileButtons();conservative.Enabled=retrigger.Enabled=!busy&&directHid.Checked;fast.Visible=priority.Visible=!directHid.Checked;fast.Enabled=priority.Enabled=devices.Enabled=!busy&&!directHid.Checked;audioEngine.Enabled=audioDevice.Enabled=toneVolume.Enabled=!busy&&latencyTest.Checked;SetOptimisedControls(!busy);recoverMidi.Enabled=!operationBusy&&!recoveryRunning&&worker==null&&hidPlayback==null&&capture==null;stop.Enabled=true;}
  long nextTrayRefresh;
  void OnTick(){
  long trayNow=Environment.TickCount64;if(trayNow>=nextTrayRefresh){nextTrayRefresh=trayNow+500;RefreshTray();}

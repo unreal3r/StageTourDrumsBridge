@@ -73,19 +73,19 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  byte a=Marshal.ReadByte(buffer,p),b=Marshal.ReadByte(buffer,p+1),c=Marshal.ReadByte(buffer,p+2),d=Marshal.ReadByte(buffer,p+3),e=Marshal.ReadByte(buffer,p+4);
  if(a!=0||e!=0||(b&~63)!=0||(c&~3)!=0)continue;
  uint bits=(uint)(b|(c<<8));
- if(device==IntPtr.Zero){string name=DeviceName(h.device);bool known=identity.Length>0&&String.Equals(name,identity,StringComparison.OrdinalIgnoreCase);if(!known&&(identity.Length>0||b!=2||c!=2||d!=0))continue;device=h.device;if(!known&&name.Length>0){identity=name;remember?.Invoke(name);}seed=true;KitActivity.Connect(((bits&256)!=0)!=traditional);status("Kit connected — HID playing");if(!known){decoder.Seed(InputDecoder.Snare);wasOpen=traditional;seed=false;continue;}}
- if(seed){seed=false;wasOpen=((bits&256)!=0)!=traditional;/* Known device: decode first report, including a wake-up strike. */}
+ if(device==IntPtr.Zero){string name=DeviceName(h.device);bool known=identity.Length>0&&String.Equals(name,identity,StringComparison.OrdinalIgnoreCase);if(!known&&(identity.Length>0||b!=2||c!=2||d!=0))continue;device=h.device;if(!known&&name.Length>0){identity=name;remember?.Invoke(name);}seed=true;KitActivity.Connect(DrumInput.IsOpen(bits,traditional));status("Kit connected — HID playing");if(!known){decoder.Seed(InputDecoder.Snare);wasOpen=traditional;seed=false;continue;}}
+ if(seed){seed=false;wasOpen=DrumInput.IsOpen(bits,traditional);/* Known device: decode first report, including a wake-up strike. */}
  reports++;Decode(bits);
  }
  long elapsed=Stopwatch.GetTimestamp()-start;dispatchTicks+=elapsed;dispatchMax=Math.Max(dispatchMax,elapsed);edges++;
  }
  void Decode(uint bits){
- bool open=((bits&256)!=0)!=traditional;
+ bool open=DrumInput.IsOpen(bits,traditional);
  KitActivity.PedalState(open);
  if(wasOpen&&!open){if(sounding[2]!=0){Send(sounding[2]-1,0);sounding[2]=0;}Send(profile.Notes[9],profile.Velocity);Send(profile.Notes[9],0);}
  wasOpen=open;long now=Stopwatch.GetTimestamp();byte rising=decoder.Step(bits);
  for(int i=0;i<8;i++){
- if((rising&(1<<i))!=0){if(retriggerMs>0&&lastStrike[i]!=0&&now-lastStrike[i]<Stopwatch.Frequency*retriggerMs/1000){filtered++;continue;}lastStrike[i]=now;if(tone!=null&&i==0)tone();if(sounding[i]!=0)Send(sounding[i]-1,0);int note=i==2&&open?profile.Notes[8]:profile.Notes[i];Send(note,profile.Velocity);sounding[i]=note+1;off[i]=now+Stopwatch.Frequency*profile.Duration/1000;Interlocked.Increment(ref Bridge.HitCount);KitActivity.Hit(i);}
+ if((rising&(1<<i))!=0){if(retriggerMs>0&&lastStrike[i]!=0&&now-lastStrike[i]<Stopwatch.Frequency*retriggerMs/1000){filtered++;continue;}lastStrike[i]=now;if(tone!=null&&i==0)tone();if(sounding[i]!=0)Send(sounding[i]-1,0);int note=profile.Notes[DrumInput.NoteIndex((DrumPad)i,open)];Send(note,profile.Velocity);sounding[i]=note+1;off[i]=now+Stopwatch.Frequency*profile.Duration/1000;Interlocked.Increment(ref Bridge.HitCount);KitActivity.Hit(i);}
  }
  }
  public void Dispose(){

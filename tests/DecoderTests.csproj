@@ -7,5 +7,6 @@
  <ItemGroup>
   <Compile Include="DecoderTests.cs" />
   <Compile Include="../InputDecoder.cs" Link="InputDecoder.cs" />
+  <Compile Include="../DrumInput.cs" Link="DrumInput.cs" />
  </ItemGroup>
 </Project>
