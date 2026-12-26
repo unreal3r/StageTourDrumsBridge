@@ -34,8 +34,8 @@ internal sealed class HidPlayback : NativeWindow, IDisposable {
  IntPtr device,midi,buffer; uint capacity; bool registered,wasOpen,previousPedal,previousDouble;volatile bool disposed;bool failing;
  long reports,edges,calls,sendTicks,sendMax,dispatchTicks,dispatchMax;
  public string Summary {get;private set;}="";
- public HidPlayback(string output,bool traditional,Action<string> status,Action tone=null,string identity="",Action<string> remember=null,MidiProfile profile=null,bool conservative=false,int retriggerMs=0,Action<DrumEvent> drums=null,bool adaptive=false){
- decoder=new InputDecoder(conservative,adaptive);decoderName=adaptive?"adaptive":conservative?"conservative":"standard";this.retriggerMs=Math.Clamp(retriggerMs,0,50);this.profile=(profile??MidiProfile.Default()).Snapshot();this.identity=identity??"";this.remember=remember;this.tone=tone;this.drums=drums;this.traditional=traditional;this.status=status;wasOpen=traditional;
+ public HidPlayback(string output,bool traditional,Action<string> status,Action tone=null,string identity="",Action<string> remember=null,HidOptions options=null,Action<DrumEvent> drums=null){
+ options=options??new HidOptions();decoder=new InputDecoder(options.Conservative,options.Adaptive);decoderName=options.Adaptive?"adaptive":options.Conservative?"conservative":"standard";this.retriggerMs=options.RetriggerMs;this.profile=options.Profile.Snapshot();this.identity=identity??"";this.remember=remember;this.tone=tone;this.drums=drums;this.traditional=traditional;this.status=status;wasOpen=traditional;
  using(var proc=Process.GetCurrentProcess())cpuStart=proc.TotalProcessorTime;
  Bridge.HitCount=0;KitActivity.Reset();
  int port=drums==null&&tone==null?Bridge.FindPort(output):-1;if(tone==null&&drums==null&&port<0)throw new Exception("MIDI port unavailable");

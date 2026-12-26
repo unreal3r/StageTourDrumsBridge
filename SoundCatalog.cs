@@ -85,7 +85,7 @@ internal static class SoundCatalog {
     var license=archive.Entries.SingleOrDefault(x=>String.Equals(x.Name,"LICENSE.txt",StringComparison.OrdinalIgnoreCase));
     if(license==null||license.Length>100_000)throw new InvalidDataException("Missing sound pack license.");license.ExtractToFile(Path.Combine(temp,"LICENSE.txt"));
    }
-   if(pack.FullKit&&!pack.Map.All(instrument=>File.Exists(Path.Combine(temp,pack.Name+" - "+instrument+" (medium).wav"))))throw new InvalidDataException("Missing default medium articulation.");
+   if(pack.FullKit&&!pack.Map.All(instrument=>new[]{"medium","hard","soft"}.Any(strength=>File.Exists(Path.Combine(temp,pack.Name+" - "+instrument+" ("+strength+").wav")))))throw new InvalidDataException("Missing required instrument articulation.");
    File.Delete(zip);File.WriteAllText(Path.Combine(temp,"SOURCE.txt"),pack.Credit+"; stereo one-shots by Audizer; "+pack.License+"."+(pack.Slug=="muldjord-kit"?" https://creativecommons.org/licenses/by/4.0/ ; presets adjust pitch and gain; pedal close uses a quiet closed-hat sample.":"")+Environment.NewLine+pack.Source+Environment.NewLine+"Archive SHA256: "+pack.Hash);
    if(Directory.Exists(pack.Folder))throw new IOException("Incomplete sound pack folder: "+pack.Folder);
    Directory.Move(temp,pack.Folder);
